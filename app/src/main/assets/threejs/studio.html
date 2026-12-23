@@ -1,0 +1,1878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Metl quick 3D Studio</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #0d1d16;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      touch-action: none;
+    }
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+    #stage canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      touch-action: none;
+    }
+    #boot-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: #0d1d16;
+      color: #e6f4ec;
+      z-index: 20;
+      transition: opacity 0.35s ease;
+      padding: 24px;
+      text-align: center;
+    }
+    #boot-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .spinner {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 3px solid rgba(52, 211, 153, 0.24);
+      border-top-color: #34d399;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .boot-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+    .boot-sub {
+      font-size: 12.5px;
+      color: #a5c4b4;
+      max-width: 280px;
+      line-height: 1.45;
+    }
+    #retry-btn {
+      display: none;
+      margin-top: 6px;
+      padding: 10px 18px;
+      border: none;
+      border-radius: 999px;
+      background: #0c831f;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="boot-overlay">
+    <div class="spinner" id="boot-spinner"></div>
+    <div class="boot-title" id="boot-title">Preparing 3D Studio…</div>
+    <div class="boot-sub" id="boot-sub">Building PBR lighting & sculpted product packs</div>
+    <button id="retry-btn" type="button">Retry 3D View</button>
+  </div>
+
+  <script type="module">
+    const bootOverlay = document.getElementById('boot-overlay');
+    const bootSpinner = document.getElementById('boot-spinner');
+    const bootTitle = document.getElementById('boot-title');
+    const bootSub = document.getElementById('boot-sub');
+    const retryBtn = document.getElementById('retry-btn');
+
+    retryBtn.addEventListener('click', () => {
+      window.location.reload();
+    });
+
+    function showFatalNotice(title, detail) {
+      bootSpinner.style.display = 'none';
+      bootTitle.textContent = title;
+      bootSub.textContent = detail;
+      retryBtn.style.display = 'inline-block';
+      bootOverlay.classList.remove('hidden');
+    }
+
+    let THREE, OrbitControls, RoomEnvironment;
+    try {
+      const [threeMod, controlsMod, envMod] = await Promise.all([
+        import('three'),
+        import('three/addons/controls/OrbitControls.js'),
+        import('three/addons/environments/RoomEnvironment.js')
+      ]);
+      THREE = threeMod;
+      OrbitControls = controlsMod.OrbitControls;
+      RoomEnvironment = envMod.RoomEnvironment;
+    } catch (err) {
+      showFatalNotice(
+        '3D Engine Needs Internet Connection',
+        'Connect to the internet once to load the Three.js PBR renderer, then tap Retry.'
+      );
+      throw err;
+    }
+
+    const stage = document.getElementById('stage');
+
+    // =========================================================================
+    // 1. RENDERER, SCENE, STUDIO ENVIRONMENT & LIGHTING
+    // =========================================================================
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+        alpha: false
+      });
+    } catch (e) {
+      showFatalNotice(
+        'WebGL Not Available',
+        'This device GPU could not initialize hardware 3D graphics.'
+      );
+      throw e;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    stage.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+
+    // RoomEnvironment PMREM for physical reflections across foil, glass, clearcoat & brass
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    pmremGenerator.compileEquirectangularShader();
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    scene.environment = envTarget.texture;
+    roomEnv.dispose();
+    pmremGenerator.dispose();
+
+    const camera = new THREE.PerspectiveCamera(
+      36,
+      window.innerWidth / Math.max(window.innerHeight, 1),
+      0.1,
+      60
+    );
+    camera.position.set(0.0, 2.35, 5.15);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.075;
+    controls.enablePan = false;
+    controls.minDistance = 2.05;
+    controls.maxDistance = 8.4;
+    controls.minPolarAngle = 0.24;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.target.set(0, 0.92, 0);
+    controls.update();
+
+    // Key + Hemisphere + Rim + Soft Bounce lights
+    const hemiLight = new THREE.HemisphereLight(0xf0f7ff, 0x7b8c80, 0.92);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4e0, 2.45);
+    keyLight.position.set(3.8, 6.2, 4.4);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 1.0;
+    keyLight.shadow.camera.far = 18.0;
+    keyLight.shadow.camera.left = -4.2;
+    keyLight.shadow.camera.right = 4.2;
+    keyLight.shadow.camera.top = 4.2;
+    keyLight.shadow.camera.bottom = -4.2;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.018;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x52d18c, 1.05);
+    rimLight.position.set(-4.2, 3.2, -3.8);
+    scene.add(rimLight);
+
+    const fillLight = new THREE.PointLight(0xfff1dc, 0.55, 14, 1.6);
+    fillLight.position.set(-2.6, 2.0, 3.2);
+    scene.add(fillLight);
+
+    // =========================================================================
+    // 2. PROCEDURAL SURFACE TEXTURES (ZERO EXTERNAL NETWORK FETCHES)
+    // =========================================================================
+    function createOakWoodTextures() {
+      const size = 512;
+      const albedoCanvas = document.createElement('canvas');
+      albedoCanvas.width = size;
+      albedoCanvas.height = size;
+      const ctx = albedoCanvas.getContext('2d');
+
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = size;
+      bumpCanvas.height = size;
+      const bctx = bumpCanvas.getContext('2d');
+
+      ctx.fillStyle = '#c89b6b';
+      ctx.fillRect(0, 0, size, size);
+      bctx.fillStyle = '#808080';
+      bctx.fillRect(0, 0, size, size);
+
+      // Organic oak fibers
+      for (let y = 0; y < size; y += 2) {
+        const wave = Math.sin(y * 0.045) * 10 + Math.cos(y * 0.017) * 16;
+        const tone = 180 + Math.sin(y * 0.11 + wave * 0.05) * 18;
+        ctx.fillStyle = `rgb(${Math.round(tone + 18)}, ${Math.round(tone * 0.78)}, ${Math.round(tone * 0.52)})`;
+        ctx.fillRect(0, y, size, 2);
+
+        const bumpVal = Math.round(128 + Math.sin(y * 0.18 + wave * 0.08) * 26);
+        bctx.fillStyle = `rgb(${bumpVal},${bumpVal},${bumpVal})`;
+        bctx.fillRect(0, y, size, 2);
+      }
+
+      // Fine grain streaks
+      for (let i = 0; i < 420; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const w = 40 + Math.random() * 140;
+        const alpha = 0.04 + Math.random() * 0.08;
+        ctx.fillStyle = i % 2 === 0 ? `rgba(92,58,28,${alpha})` : `rgba(245,222,190,${alpha})`;
+        ctx.fillRect(x, y, w, 1.5);
+      }
+
+      // Subtle concentric lathe rings
+      ctx.strokeStyle = 'rgba(84, 52, 24, 0.07)';
+      ctx.lineWidth = 1.5;
+      for (let r = 24; r < size * 0.5; r += 26) {
+        ctx.beginPath();
+        ctx.arc(size * 0.5, size * 0.5, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      const map = new THREE.CanvasTexture(albedoCanvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+
+      const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+      bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+
+      return { map, bumpMap };
+    }
+
+    function createStoneTextures() {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = size;
+      bumpCanvas.height = size;
+      const bctx = bumpCanvas.getContext('2d');
+
+      ctx.fillStyle = '#dde1dc';
+      ctx.fillRect(0, 0, size, size);
+      bctx.fillStyle = '#808080';
+      bctx.fillRect(0, 0, size, size);
+
+      for (let i = 0; i < 1800; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const r = 0.6 + Math.random() * 2.2;
+        const dark = Math.random() > 0.5;
+        ctx.fillStyle = dark ? 'rgba(130,136,130,0.12)' : 'rgba(255,255,255,0.16)';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        const bv = dark ? 110 : 148;
+        bctx.fillStyle = `rgba(${bv},${bv},${bv},0.35)`;
+        bctx.fillRect(x, y, r * 1.4, r * 1.4);
+      }
+
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(3, 1.5);
+
+      const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+      bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+      bumpMap.repeat.set(3, 1.5);
+
+      return { map, bumpMap };
+    }
+
+    function createPaperMicroBump() {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 3000; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const v = 112 + Math.floor(Math.random() * 34);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      return tex;
+    }
+
+    function createContactShadowTexture() {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.05, size / 2, size / 2, size * 0.48);
+      grad.addColorStop(0.0, 'rgba(8, 16, 12, 0.54)');
+      grad.addColorStop(0.45, 'rgba(8, 16, 12, 0.28)');
+      grad.addColorStop(0.78, 'rgba(8, 16, 12, 0.08)');
+      grad.addColorStop(1.0, 'rgba(8, 16, 12, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      const tex = new THREE.CanvasTexture(canvas);
+      return tex;
+    }
+
+    const oakTex = createOakWoodTextures();
+    const stoneTex = createStoneTextures();
+    const paperBumpTex = createPaperMicroBump();
+    const contactShadowTex = createContactShadowTexture();
+
+    // Shared materials reused across pedestal & packaging accents
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: 0xd4ad5a,
+      metalness: 0.9,
+      roughness: 0.22
+    });
+    const foilSilverMat = new THREE.MeshStandardMaterial({
+      color: 0xd9e1df,
+      metalness: 0.84,
+      roughness: 0.24
+    });
+    const emeraldTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x0c831f,
+      metalness: 0.55,
+      roughness: 0.28
+    });
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0xe6ece7,
+      roughness: 0.88,
+      metalness: 0.02
+    });
+
+    // =========================================================================
+    // 3. SCULPTED 2-TIER STUDIO PEDESTAL & TURNTABLE (6 PARTS, TOP AT Y = 0)
+    // =========================================================================
+    const studioStageGroup = new THREE.Group();
+    scene.add(studioStageGroup);
+
+    // 3a. Floor cyclorama disc
+    const floorMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(22, 64),
+      floorMat
+    );
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.y = -0.34;
+    floorMesh.receiveShadow = true;
+    studioStageGroup.add(floorMesh);
+
+    // 3b. Turntable pedestal group (rotates slowly if auto-spin enabled)
+    const turntableGroup = new THREE.Group();
+    studioStageGroup.add(turntableGroup);
+
+    // Lower brushed-travertine sculpted plinth via LatheGeometry
+    const plinthPoints = [
+      new THREE.Vector2(0.0, -0.34),
+      new THREE.Vector2(2.48, -0.34),
+      new THREE.Vector2(2.56, -0.30),
+      new THREE.Vector2(2.56, -0.17),
+      new THREE.Vector2(2.44, -0.13),
+      new THREE.Vector2(2.14, -0.13),
+      new THREE.Vector2(0.0, -0.13)
+    ];
+    const plinthGeo = new THREE.LatheGeometry(plinthPoints, 72);
+    const plinthMat = new THREE.MeshStandardMaterial({
+      map: stoneTex.map,
+      bumpMap: stoneTex.bumpMap,
+      bumpScale: 0.014,
+      roughness: 0.72,
+      metalness: 0.06
+    });
+    const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
+    plinthMesh.receiveShadow = true;
+    plinthMesh.castShadow = true;
+    turntableGroup.add(plinthMesh);
+
+    // Recessed shadow skirt under plinth
+    const skirtMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.38, 2.42, 0.05, 64),
+      new THREE.MeshStandardMaterial({ color: 0x1b2420, roughness: 0.8, metalness: 0.2 })
+    );
+    skirtMesh.position.y = -0.315;
+    turntableGroup.add(skirtMesh);
+
+    // Upper satin-oak deck (strictly flush with y = 0.0!)
+    const deckPoints = [
+      new THREE.Vector2(0.0, -0.13),
+      new THREE.Vector2(2.18, -0.13),
+      new THREE.Vector2(2.24, -0.095),
+      new THREE.Vector2(2.24, -0.024),
+      new THREE.Vector2(2.18, 0.0),
+      new THREE.Vector2(0.0, 0.0)
+    ];
+    const deckGeo = new THREE.LatheGeometry(deckPoints, 72);
+    const deckMat = new THREE.MeshPhysicalMaterial({
+      map: oakTex.map,
+      bumpMap: oakTex.bumpMap,
+      bumpScale: 0.012,
+      roughness: 0.42,
+      metalness: 0.04,
+      clearcoat: 0.25,
+      clearcoatRoughness: 0.32
+    });
+    const deckMesh = new THREE.Mesh(deckGeo, deckMat);
+    deckMesh.receiveShadow = true;
+    deckMesh.castShadow = true;
+    turntableGroup.add(deckMesh);
+
+    // Machined brushed-brass outer chamfer ring
+    const brassRing = new THREE.Mesh(
+      new THREE.TorusGeometry(2.22, 0.022, 18, 96),
+      brassMat
+    );
+    brassRing.rotation.x = Math.PI / 2;
+    brassRing.position.y = -0.018;
+    turntableGroup.add(brassRing);
+
+    // Recessed inner emerald decorative groove ring
+    const innerEmeraldRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.88, 0.011, 14, 96),
+      emeraldTrimMat
+    );
+    innerEmeraldRing.rotation.x = Math.PI / 2;
+    innerEmeraldRing.position.y = 0.002;
+    turntableGroup.add(innerEmeraldRing);
+
+    // Dynamic selection halo ring that glides under the active product
+    const focusHaloMat = new THREE.MeshBasicMaterial({
+      color: 0x16a34a,
+      transparent: true,
+      opacity: 0.65
+    });
+    const focusHaloMesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.56, 0.63, 48),
+      focusHaloMat
+    );
+    focusHaloMesh.rotation.x = -Math.PI / 2;
+    focusHaloMesh.position.y = 0.006;
+    focusHaloMesh.visible = false;
+    turntableGroup.add(focusHaloMesh);
+
+    // =========================================================================
+    // 4. AMBIENT INSTANCED STUDIO SPARKLES (ZERO PER-FRAME ALLOCATIONS)
+    // =========================================================================
+    const SPARKLE_COUNT = 44;
+    const sparkleGeo = new THREE.OctahedronGeometry(0.022, 0);
+    const sparkleMat = new THREE.MeshStandardMaterial({
+      color: 0xdcfce7,
+      emissive: 0x34d399,
+      emissiveIntensity: 0.65,
+      roughness: 0.2,
+      metalness: 0.4,
+      transparent: true,
+      opacity: 0.65
+    });
+    const sparkleInstanced = new THREE.InstancedMesh(sparkleGeo, sparkleMat, SPARKLE_COUNT);
+    const sparkleData = [];
+    for (let i = 0; i < SPARKLE_COUNT; i++) {
+      const angle = (i / SPARKLE_COUNT) * Math.PI * 2 + Math.random() * 0.4;
+      const radius = 1.6 + Math.random() * 2.5;
+      sparkleData.push({
+        angle,
+        radius,
+        yBase: 0.25 + Math.random() * 2.4,
+        speed: 0.08 + Math.random() * 0.14,
+        bobFreq: 0.7 + Math.random() * 1.1,
+        phase: Math.random() * Math.PI * 2,
+        scale: 0.45 + Math.random() * 0.85
+      });
+    }
+    scene.add(sparkleInstanced);
+
+    // Pre-allocated scratch objects for the 60fps loop
+    const scratchDummy = new THREE.Object3D();
+    const scratchCamGoal = new THREE.Vector3(0.0, 2.35, 5.15);
+    const scratchTargetGoal = new THREE.Vector3(0.0, 0.92, 0.0);
+    const scratchWorldPos = new THREE.Vector3();
+    const scratchPointer = new THREE.Vector2();
+    const raycaster = new THREE.Raycaster();
+
+    // =========================================================================
+    // 5. HIGH-DPI PROCEDURAL PRODUCT LABEL GENERATOR
+    // =========================================================================
+    function hexToRgbString(hexNum, alpha = 1) {
+      const r = (hexNum >> 16) & 255;
+      const g = (hexNum >> 8) & 255;
+      const b = hexNum & 255;
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+
+    function darkenHex(hexNum, factor = 0.68) {
+      const r = Math.max(0, Math.round(((hexNum >> 16) & 255) * factor));
+      const g = Math.max(0, Math.round(((hexNum >> 8) & 255) * factor));
+      const b = Math.max(0, Math.round((hexNum & 255) * factor));
+      return (r << 16) | (g << 8) | b;
+    }
+
+    function lightenHex(hexNum, factor = 0.86) {
+      const r = Math.min(255, Math.round(((hexNum >> 16) & 255) + (255 - ((hexNum >> 16) & 255)) * factor));
+      const g = Math.min(255, Math.round(((hexNum >> 8) & 255) + (255 - ((hexNum >> 8) & 255)) * factor));
+      const b = Math.min(255, Math.round((hexNum & 255) + (255 - (hexNum & 255)) * factor));
+      return (r << 16) | (g << 8) | b;
+    }
+
+    function wrapCanvasLines(ctx, text, maxWidth, maxLines) {
+      const words = String(text || '').trim().split(/\s+/);
+      const lines = [];
+      let current = '';
+      for (const word of words) {
+        const test = current ? `${current} ${word}` : word;
+        if (ctx.measureText(test).width <= maxWidth) {
+          current = test;
+        } else {
+          if (current) lines.push(current);
+          current = word;
+          if (lines.length === maxLines - 1) break;
+        }
+      }
+      if (current && lines.length < maxLines) lines.push(current);
+      return lines;
+    }
+
+    function roundRectPath(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function createFrontLabelTexture(item) {
+      const W = 768;
+      const H = 1024;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      const accentHex = typeof item.color === 'number' ? item.color : 0x0c831f;
+      const deepAccent = darkenHex(accentHex, 0.62);
+      const softTint = lightenHex(accentHex, 0.88);
+
+      // Rich studio packaging gradient base
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+      bgGrad.addColorStop(0.0, hexToRgbString(softTint));
+      bgGrad.addColorStop(0.32, '#ffffff');
+      bgGrad.addColorStop(0.78, '#fcfcf9');
+      bgGrad.addColorStop(1.0, hexToRgbString(softTint));
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle diagonal architectural stripes in upper region
+      ctx.save();
+      ctx.fillStyle = hexToRgbString(accentHex, 0.08);
+      for (let i = -H; i < W + H; i += 64) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + 24, 0);
+        ctx.lineTo(i - 220, 320);
+        ctx.lineTo(i - 244, 320);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Top Brand Ribbon
+      const headerGrad = ctx.createLinearGradient(0, 0, W, 196);
+      headerGrad.addColorStop(0, hexToRgbString(deepAccent));
+      headerGrad.addColorStop(1, hexToRgbString(accentHex));
+      ctx.fillStyle = headerGrad;
+      ctx.fillRect(0, 0, W, 198);
+
+      // Gold metallic hairline rule under header
+      ctx.fillStyle = '#e5be69';
+      ctx.fillRect(0, 198, W, 10);
+
+      // Brand Name
+      const brandLabel = (item.brand || 'QUICKKART SELECT').toUpperCase();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 42px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(brandLabel.slice(0, 20), W / 2, 104);
+
+      // Category micro-tag under brand
+      const catLabel = (item.category || 'FRESH GROCERY').toUpperCase();
+      ctx.fillStyle = 'rgba(255,255,255,0.82)';
+      ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(catLabel.slice(0, 26), W / 2, 156);
+
+      // Veg / Non-Veg Official Indian Square Mark (top-right inside label body)
+      const vegColor = item.isVeg !== false ? '#0c831f' : '#b91c1c';
+      ctx.strokeStyle = vegColor;
+      ctx.lineWidth = 5;
+      ctx.fillStyle = '#ffffff';
+      roundRectPath(ctx, W - 114, 240, 56, 56, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = vegColor;
+      ctx.beginPath();
+      ctx.arc(W - 86, 268, 15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Discount Ribbon (top-left if discount > 0)
+      if (item.discountPercent > 0) {
+        ctx.fillStyle = '#dc2626';
+        roundRectPath(ctx, 56, 240, 212, 56, 14);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 28px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${item.discountPercent}% OFF`, 162, 270);
+      }
+
+      // Emblem Art Medallion in middle of pack
+      const cx = W / 2;
+      const cy = 445;
+      const orbGrad = ctx.createRadialGradient(cx - 28, cy - 28, 14, cx, cy, 126);
+      orbGrad.addColorStop(0, '#ffffff');
+      orbGrad.addColorStop(0.55, hexToRgbString(softTint));
+      orbGrad.addColorStop(1, hexToRgbString(accentHex, 0.26));
+      ctx.fillStyle = orbGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 124, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = hexToRgbString(accentHex, 0.45);
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 112, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Crisp geometric emblem monogram inside medallion
+      ctx.fillStyle = hexToRgbString(deepAccent);
+      ctx.font = '900 76px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const initials = (item.name || 'QK')
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map(w => w[0].toUpperCase())
+        .join('');
+      ctx.fillText(initials || 'QK', cx, cy - 8);
+
+      ctx.fillStyle = hexToRgbString(accentHex);
+      ctx.font = '800 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText('QUALITY SEAL', cx, cy + 56);
+
+      // Product Title (2-3 lines cleanly centered)
+      ctx.fillStyle = '#111827';
+      ctx.font = '800 44px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'center';
+      const titleLines = wrapCanvasLines(item.name || 'Fresh Grocery Pack', W - 110, 3);
+      let textY = 632;
+      for (const line of titleLines) {
+        ctx.fillText(line, W / 2, textY);
+        textY += 54;
+      }
+
+      // Pack Weight Pill
+      const variantText = item.variantLabel || '1 Pack';
+      ctx.fillStyle = '#eef4f0';
+      roundRectPath(ctx, W / 2 - 140, 788, 280, 58, 29);
+      ctx.fill();
+      ctx.strokeStyle = hexToRgbString(accentHex, 0.4);
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = hexToRgbString(deepAccent);
+      ctx.font = '800 30px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(variantText, W / 2, 818);
+
+      // Bottom Price Footer Bar
+      ctx.fillStyle = '#101815';
+      ctx.fillRect(0, 886, W, 138);
+
+      ctx.fillStyle = '#4ade80';
+      ctx.font = '900 54px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(item.priceText || '₹99', 56, 956);
+
+      if (item.mrpText && item.mrpText !== item.priceText) {
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = '600 30px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        const priceWidth = ctx.measureText(item.priceText || '₹99').width;
+        const mrpX = Math.min(56 + priceWidth + 32, 420);
+        ctx.fillText(`MRP ${item.mrpText}`, mrpX, 956);
+      }
+
+      // QuickKart 3D badge on bottom right
+      ctx.fillStyle = '#0c831f';
+      roundRectPath(ctx, W - 216, 922, 162, 62, 14);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('FRESH 10m', W - 135, 955);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      return tex;
+    }
+
+    function createBackLabelTexture(item) {
+      const W = 512;
+      const H = 768;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      const accentHex = typeof item.color === 'number' ? item.color : 0x0c831f;
+      ctx.fillStyle = '#f9faf8';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.fillStyle = hexToRgbString(darkenHex(accentHex, 0.72));
+      ctx.fillRect(0, 0, W, 92);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('NUTRITION & QUALITY INFO', W / 2, 54);
+
+      // Nutrition facts table
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(42, 126, W - 84, 340);
+
+      ctx.fillStyle = '#111827';
+      ctx.font = '800 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Typical Values per 100g / 100ml', 62, 166);
+
+      const rows = [
+        ['Energy', '364 kcal'],
+        ['Protein', '11.2 g'],
+        ['Carbohydrates', '72.4 g'],
+        ['Dietary Fibre', '8.6 g'],
+        ['Total Fat', '2.1 g'],
+        ['Sodium', '14 mg']
+      ];
+      let ry = 216;
+      for (const [k, v] of rows) {
+        ctx.fillStyle = '#e5e7eb';
+        ctx.fillRect(58, ry - 28, W - 116, 2);
+        ctx.fillStyle = '#374151';
+        ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(k, 62, ry);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#111827';
+        ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillText(v, W - 62, ry);
+        ry += 44;
+      }
+
+      // Freshness guarantee text
+      ctx.fillStyle = '#4b5563';
+      ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Stored in temperature-controlled', W / 2, 514);
+      ctx.fillText('Metl quick Dark Store • FSSAI Certified', W / 2, 544);
+
+      // Crisp procedural barcode
+      ctx.fillStyle = '#ffffff';
+      roundRectPath(ctx, 86, 580, W - 172, 132, 12);
+      ctx.fill();
+      ctx.strokeStyle = '#d1d5db';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#111827';
+      let bx = 114;
+      for (let i = 0; i < 42; i++) {
+        const bw = ((i * 7 + (item.name || '').length) % 3 === 0) ? 5 : 2.5;
+        ctx.fillRect(bx, 600, bw, 74);
+        bx += bw + (((i * 11) % 2 === 0) ? 4 : 2.5);
+        if (bx > W - 118) break;
+      }
+      ctx.font = '700 18px monospace';
+      ctx.fillText('8 901234 567890', W / 2, 696);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function addContactShadow(group, radiusX, radiusZ = radiusX) {
+      const shadowGeo = new THREE.PlaneGeometry(radiusX * 2.35, radiusZ * 2.35);
+      const shadowMat = new THREE.MeshBasicMaterial({
+        map: contactShadowTex,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.85
+      });
+      const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+      shadowMesh.rotation.x = -Math.PI / 2;
+      shadowMesh.position.y = 0.004;
+      group.add(shadowMesh);
+    }
+
+    // =========================================================================
+    // 6. FIVE COMPOSITE 6-12 PART PROCEDURAL PACKAGING ARCHETYPES (PIVOT Y = 0)
+    // =========================================================================
+
+    // 6a. STAND-UP GUSSET POUCH (Atta, Rice, Dal, Maida, Sooji, Chips, Namkeen) — 9 parts
+    function buildPouchModel(item, frontTex, backTex) {
+      const g = new THREE.Group();
+      const accent = item.color || 0x0c831f;
+      const bodyColor = lightenHex(accent, 0.72);
+      const deepColor = darkenHex(accent, 0.58);
+
+      // 1. Sculpted pillowed stand-up pouch body
+      const w = 1.08, h = 1.48, d = 0.42;
+      const bodyGeo = new THREE.BoxGeometry(w, h, d, 14, 18, 8);
+      const pos = bodyGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i);
+        let y = pos.getY(i);
+        let z = pos.getZ(i);
+        const ny = (y + h / 2) / h; // 0 bottom .. 1 top
+        const nx = Math.abs(x) / (w / 2);
+        // Taper gracefully toward the sealed top & round the sides
+        const zPinchTop = 1.0 - Math.pow(ny, 2.2) * 0.82;
+        const zGussetBottom = 0.78 + Math.sin(Math.min(1, ny * 2.2) * Math.PI * 0.5) * 0.34;
+        const pillowBelly = Math.cos(nx * Math.PI * 0.46) * 0.92 + 0.14;
+        const widthTaper = 0.92 + Math.sin(ny * Math.PI * 0.82) * 0.1;
+        pos.setX(i, x * widthTaper);
+        pos.setZ(i, z * zPinchTop * zGussetBottom * pillowBelly);
+      }
+      bodyGeo.computeVertexNormals();
+
+      const bodyMat = new THREE.MeshPhysicalMaterial({
+        color: bodyColor,
+        bumpMap: paperBumpTex,
+        bumpScale: 0.008,
+        roughness: 0.46,
+        metalness: 0.06,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.35
+      });
+      const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+      bodyMesh.position.y = h / 2 + 0.04;
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
+      g.add(bodyMesh);
+
+      // 2. Bottom W-gusset foot collar (grounded at y = 0)
+      const footGeo = new THREE.CylinderGeometry(0.46, 0.50, 0.08, 24);
+      footGeo.scale(1.08, 1, 0.46);
+      const footMat = new THREE.MeshStandardMaterial({
+        color: deepColor,
+        roughness: 0.62,
+        metalness: 0.1
+      });
+      const footMesh = new THREE.Mesh(footGeo, footMat);
+      footMesh.position.y = 0.04;
+      footMesh.castShadow = true;
+      g.add(footMesh);
+
+      // 3. Top foil heat-seal crimp bar
+      const crimpMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.02, 0.12, 0.045),
+        foilSilverMat
+      );
+      crimpMesh.position.y = h + 0.075;
+      crimpMesh.castShadow = true;
+      g.add(crimpMesh);
+
+      // 4. Serrated top trim strip
+      const topAccentStrip = new THREE.Mesh(
+        new THREE.BoxGeometry(1.03, 0.032, 0.052),
+        new THREE.MeshStandardMaterial({ color: accent, roughness: 0.32, metalness: 0.35 })
+      );
+      topAccentStrip.position.y = h + 0.025;
+      g.add(topAccentStrip);
+
+      // 5. Zip-lock freshness ridge line
+      const zipRidge = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.012, 0.012, 0.96, 10),
+        brassMat
+      );
+      zipRidge.rotation.z = Math.PI / 2;
+      zipRidge.position.set(0, h - 0.06, 0.06);
+      g.add(zipRidge);
+
+      // 6. Curved Front Printed Label Plate
+      const frontGeo = new THREE.PlaneGeometry(0.88, 1.16, 12, 12);
+      const fpos = frontGeo.attributes.position;
+      for (let i = 0; i < fpos.count; i++) {
+        const fx = fpos.getX(i);
+        const fy = fpos.getY(i);
+        const nfx = fx / 0.44;
+        const nfy = (fy + 0.58) / 1.16;
+        const curveZ = (1.0 - nfx * nfx * 0.24) * (0.215 - Math.pow(nfy, 2.0) * 0.125);
+        fpos.setZ(i, curveZ);
+      }
+      frontGeo.computeVertexNormals();
+      const frontMesh = new THREE.Mesh(
+        frontGeo,
+        new THREE.MeshPhysicalMaterial({
+          map: frontTex,
+          roughness: 0.32,
+          metalness: 0.04,
+          clearcoat: 0.45,
+          clearcoatRoughness: 0.22
+        })
+      );
+      frontMesh.position.set(0, h * 0.52, 0.015);
+      g.add(frontMesh);
+
+      // 7. Curved Back Nutrition Label Plate
+      const backMesh = new THREE.Mesh(
+        frontGeo.clone(),
+        new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.44, metalness: 0.02 })
+      );
+      backMesh.rotation.y = Math.PI;
+      backMesh.position.set(0, h * 0.52, -0.015);
+      g.add(backMesh);
+
+      // 8. Raised embossed gold freshness seal on upper right corner
+      const sealMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.082, 0.082, 0.016, 24),
+        brassMat
+      );
+      sealMesh.rotation.x = Math.PI / 2;
+      sealMesh.position.set(0.30, 1.24, 0.13);
+      g.add(sealMesh);
+
+      // 9. Grounded contact shadow
+      addContactShadow(g, 0.60, 0.34);
+      return g;
+    }
+
+    // 6b. ERGONOMIC BOTTLE (Oil, Drinks, Juice, Shampoo, Sauce, Milk Bottle) — 9 parts
+    function buildBottleModel(item, frontTex, backTex) {
+      const g = new THREE.Group();
+      const accent = item.color || 0xd97706;
+      const deepColor = darkenHex(accent, 0.62);
+
+      // 1. Sculpted LatheGeometry bottle shell
+      const profile = [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(0.36, 0.0),
+        new THREE.Vector2(0.41, 0.05),
+        new THREE.Vector2(0.42, 0.55),
+        new THREE.Vector2(0.39, 0.85),
+        new THREE.Vector2(0.42, 1.12),
+        new THREE.Vector2(0.34, 1.34),
+        new THREE.Vector2(0.17, 1.50),
+        new THREE.Vector2(0.16, 1.66),
+        new THREE.Vector2(0.13, 1.68)
+      ];
+      const bottleGeo = new THREE.LatheGeometry(profile, 48);
+      const bottleMat = new THREE.MeshPhysicalMaterial({
+        color: lightenHex(accent, 0.55),
+        roughness: 0.12,
+        metalness: 0.04,
+        transmission: 0.42,
+        thickness: 0.35,
+        ior: 1.46,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08
+      });
+      const bottleMesh = new THREE.Mesh(bottleGeo, bottleMat);
+      bottleMesh.castShadow = true;
+      bottleMesh.receiveShadow = true;
+      g.add(bottleMesh);
+
+      // 2. Inner colored liquid volume
+      const liquidProfile = [
+        new THREE.Vector2(0.0, 0.04),
+        new THREE.Vector2(0.37, 0.05),
+        new THREE.Vector2(0.38, 0.55),
+        new THREE.Vector2(0.35, 0.85),
+        new THREE.Vector2(0.37, 1.10),
+        new THREE.Vector2(0.29, 1.28),
+        new THREE.Vector2(0.0, 1.28)
+      ];
+      const liquidMesh = new THREE.Mesh(
+        new THREE.LatheGeometry(liquidProfile, 40),
+        new THREE.MeshPhysicalMaterial({
+          color: accent,
+          roughness: 0.14,
+          metalness: 0.02,
+          clearcoat: 0.7
+        })
+      );
+      g.add(liquidMesh);
+
+      // 3. Base heel rim detail
+      const heelRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.38, 0.025, 14, 48),
+        new THREE.MeshStandardMaterial({ color: deepColor, roughness: 0.35, metalness: 0.15 })
+      );
+      heelRing.rotation.x = Math.PI / 2;
+      heelRing.position.y = 0.03;
+      g.add(heelRing);
+
+      // 4. Wrap-around Front Printed Label Sleeve
+      const frontSleeve = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.426, 0.426, 0.78, 40, 1, true, -Math.PI * 0.42, Math.PI * 0.84),
+        new THREE.MeshPhysicalMaterial({
+          map: frontTex,
+          roughness: 0.28,
+          clearcoat: 0.55,
+          clearcoatRoughness: 0.18
+        })
+      );
+      frontSleeve.position.y = 0.62;
+      g.add(frontSleeve);
+
+      // 5. Back Nutrition Label Sleeve
+      const backSleeve = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.426, 0.426, 0.78, 36, 1, true, Math.PI * 0.58, Math.PI * 0.84),
+        new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.38 })
+      );
+      backSleeve.position.y = 0.62;
+      g.add(backSleeve);
+
+      // 6. Decorative brass shoulder collar ring
+      const shoulderRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.185, 0.016, 12, 36),
+        brassMat
+      );
+      shoulderRing.rotation.x = Math.PI / 2;
+      shoulderRing.position.y = 1.50;
+      g.add(shoulderRing);
+
+      // 7. Tamper-evident neck band
+      const tamperBand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.178, 0.182, 0.055, 32),
+        new THREE.MeshStandardMaterial({ color: deepColor, roughness: 0.36, metalness: 0.15 })
+      );
+      tamperBand.position.y = 1.62;
+      g.add(tamperBand);
+
+      // 8. Ribbed Screw Cap + Top Foil Seal
+      const capGroup = new THREE.Group();
+      const capCore = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.185, 0.188, 0.18, 36),
+        new THREE.MeshPhysicalMaterial({
+          color: deepColor,
+          roughness: 0.24,
+          metalness: 0.1,
+          clearcoat: 0.6
+        })
+      );
+      capCore.castShadow = true;
+      capGroup.add(capCore);
+
+      const capFoilTop = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.155, 0.155, 0.016, 28),
+        foilSilverMat
+      );
+      capFoilTop.position.y = 0.095;
+      capGroup.add(capFoilTop);
+      capGroup.position.y = 1.74;
+      g.add(capGroup);
+
+      // 9. Grounded contact shadow
+      addContactShadow(g, 0.46, 0.46);
+      return g;
+    }
+
+    // 6c. GABLE-TOP CARTON (Milk, Dairy, Juice Tetrapak, Butter) — 9 parts
+    function buildCartonModel(item, frontTex, backTex) {
+      const g = new THREE.Group();
+      const accent = item.color || 0x2563eb;
+      const deepColor = darkenHex(accent, 0.64);
+      const w = 0.78, h = 1.24, d = 0.78;
+
+      // 1. Beveled carton body via ExtrudeGeometry
+      const shape = new THREE.Shape();
+      const r = 0.06;
+      shape.moveTo(-w / 2 + r, -d / 2);
+      shape.lineTo(w / 2 - r, -d / 2);
+      shape.quadraticCurveTo(w / 2, -d / 2, w / 2, -d / 2 + r);
+      shape.lineTo(w / 2, d / 2 - r);
+      shape.quadraticCurveTo(w / 2, d / 2, w / 2 - r, d / 2);
+      shape.lineTo(-w / 2 + r, d / 2);
+      shape.quadraticCurveTo(-w / 2, d / 2, -w / 2, d / 2 - r);
+      shape.lineTo(-w / 2, -d / 2 + r);
+      shape.quadraticCurveTo(-w / 2, -d / 2, -w / 2 + r, -d / 2);
+
+      const bodyGeo = new THREE.ExtrudeGeometry(shape, {
+        depth: h,
+        bevelEnabled: true,
+        bevelSegments: 4,
+        steps: 1,
+        bevelSize: 0.024,
+        bevelThickness: 0.024
+      });
+      bodyGeo.rotateX(-Math.PI / 2);
+
+      const cartonMat = new THREE.MeshPhysicalMaterial({
+        color: lightenHex(accent, 0.84),
+        bumpMap: paperBumpTex,
+        bumpScale: 0.006,
+        roughness: 0.40,
+        metalness: 0.02,
+        clearcoat: 0.30,
+        clearcoatRoughness: 0.28
+      });
+      const bodyMesh = new THREE.Mesh(bodyGeo, cartonMat);
+      bodyMesh.position.y = 0.024;
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
+      g.add(bodyMesh);
+
+      // 2. Pitched Gable-Top Roof Prism
+      const roofShape = new THREE.Shape();
+      roofShape.moveTo(-d / 2, 0);
+      roofShape.lineTo(d / 2, 0);
+      roofShape.lineTo(0, 0.34);
+      roofShape.closePath();
+      const roofGeo = new THREE.ExtrudeGeometry(roofShape, {
+        depth: w,
+        bevelEnabled: true,
+        bevelSegments: 2,
+        bevelSize: 0.015,
+        bevelThickness: 0.015
+      });
+      roofGeo.rotateY(Math.PI / 2);
+      roofGeo.translate(-w / 2, h + 0.04, 0);
+      const roofMesh = new THREE.Mesh(
+        roofGeo,
+        new THREE.MeshPhysicalMaterial({
+          color: accent,
+          roughness: 0.35,
+          clearcoat: 0.35
+        })
+      );
+      roofMesh.castShadow = true;
+      g.add(roofMesh);
+
+      // 3. Top Pinch-Seal Fin
+      const finMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.02, 0.12, 0.045),
+        new THREE.MeshStandardMaterial({ color: deepColor, roughness: 0.42 })
+      );
+      finMesh.position.y = h + 0.40;
+      finMesh.castShadow = true;
+      g.add(finMesh);
+
+      // 4. Foil Freshness Top Rim Band
+      const bandMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.055, 0.035, d + 0.055),
+        foilSilverMat
+      );
+      bandMesh.position.y = h + 0.032;
+      g.add(bandMesh);
+
+      // 5. Angled Pour Spout Collar + 6. Ribbed Twist Cap
+      const spoutGroup = new THREE.Group();
+      const spoutBase = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.115, 0.13, 0.045, 24),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 })
+      );
+      const spoutCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.105, 0.108, 0.075, 24),
+        new THREE.MeshPhysicalMaterial({ color: deepColor, roughness: 0.25, clearcoat: 0.55 })
+      );
+      spoutCap.position.y = 0.05;
+      spoutGroup.add(spoutBase, spoutCap);
+      spoutGroup.position.set(0.16, h + 0.22, 0.19);
+      spoutGroup.rotation.x = 0.72;
+      g.add(spoutGroup);
+
+      // 7. Front Printed Label Panel
+      const frontMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(w - 0.04, h - 0.06),
+        new THREE.MeshPhysicalMaterial({
+          map: frontTex,
+          roughness: 0.30,
+          clearcoat: 0.38
+        })
+      );
+      frontMesh.position.set(0, h / 2 + 0.024, d / 2 + 0.027);
+      g.add(frontMesh);
+
+      // 8. Back Nutrition Panel
+      const backMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(w - 0.04, h - 0.06),
+        new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.42 })
+      );
+      backMesh.rotation.y = Math.PI;
+      backMesh.position.set(0, h / 2 + 0.024, -(d / 2 + 0.027));
+      g.add(backMesh);
+
+      // 9. Grounded contact shadow
+      addContactShadow(g, 0.54, 0.54);
+      return g;
+    }
+
+    // 6d. PREMIUM GLASS/TIN JAR (Ghee, Honey, Jam, Coffee, Spreads, Pickles) — 9 parts
+    function buildJarModel(item, frontTex, backTex) {
+      const g = new THREE.Group();
+      const accent = item.color || 0xd97706;
+      const deepColor = darkenHex(accent, 0.56);
+
+      // 1. Contoured Glass Jar Shell via LatheGeometry
+      const jarProfile = [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(0.42, 0.0),
+        new THREE.Vector2(0.49, 0.06),
+        new THREE.Vector2(0.51, 0.16),
+        new THREE.Vector2(0.51, 0.94),
+        new THREE.Vector2(0.46, 1.08),
+        new THREE.Vector2(0.39, 1.15),
+        new THREE.Vector2(0.39, 1.24),
+        new THREE.Vector2(0.34, 1.25)
+      ];
+      const jarMesh = new THREE.Mesh(
+        new THREE.LatheGeometry(jarProfile, 48),
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          roughness: 0.08,
+          metalness: 0.04,
+          transmission: 0.58,
+          thickness: 0.32,
+          ior: 1.52,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.06
+        })
+      );
+      jarMesh.castShadow = true;
+      jarMesh.receiveShadow = true;
+      g.add(jarMesh);
+
+      // 2. Inner Rich Product Fill (Ghee / Honey / Coffee / Jam)
+      const fillMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.465, 0.455, 0.96, 40),
+        new THREE.MeshPhysicalMaterial({
+          color: accent,
+          roughness: 0.24,
+          metalness: 0.06,
+          clearcoat: 0.45
+        })
+      );
+      fillMesh.position.y = 0.54;
+      g.add(fillMesh);
+
+      // 3. Thick Glass Base Punt Disc
+      const puntDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.44, 0.42, 0.055, 36),
+        new THREE.MeshPhysicalMaterial({
+          color: 0xeff5f2,
+          roughness: 0.12,
+          clearcoat: 0.9
+        })
+      );
+      puntDisc.position.y = 0.03;
+      g.add(puntDisc);
+
+      // 4. Wrap-around Front Label
+      const frontLabel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.516, 0.516, 0.68, 40, 1, true, -Math.PI * 0.44, Math.PI * 0.88),
+        new THREE.MeshPhysicalMaterial({
+          map: frontTex,
+          roughness: 0.32,
+          clearcoat: 0.42
+        })
+      );
+      frontLabel.position.y = 0.55;
+      g.add(frontLabel);
+
+      // 5. Back Nutrition Label
+      const backLabel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.516, 0.516, 0.68, 36, 1, true, Math.PI * 0.56, Math.PI * 0.88),
+        new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.40 })
+      );
+      backLabel.position.y = 0.55;
+      g.add(backLabel);
+
+      // 6. Top & Bottom Gold Label Border Trim Rings
+      const goldRingTop = new THREE.Mesh(new THREE.TorusGeometry(0.518, 0.011, 10, 48), brassMat);
+      goldRingTop.rotation.x = Math.PI / 2;
+      goldRingTop.position.y = 0.89;
+      g.add(goldRingTop);
+
+      const goldRingBot = new THREE.Mesh(new THREE.TorusGeometry(0.518, 0.011, 10, 48), brassMat);
+      goldRingBot.rotation.x = Math.PI / 2;
+      goldRingBot.position.y = 0.21;
+      g.add(goldRingBot);
+
+      // 7. Metallic Flanged Twist-Off Lid
+      const lidProfile = [
+        new THREE.Vector2(0.0, 1.38),
+        new THREE.Vector2(0.41, 1.38),
+        new THREE.Vector2(0.44, 1.34),
+        new THREE.Vector2(0.44, 1.18),
+        new THREE.Vector2(0.41, 1.16)
+      ];
+      const lidMesh = new THREE.Mesh(
+        new THREE.LatheGeometry(lidProfile, 48),
+        new THREE.MeshStandardMaterial({
+          color: 0xd9b363,
+          metalness: 0.88,
+          roughness: 0.22
+        })
+      );
+      lidMesh.castShadow = true;
+      g.add(lidMesh);
+
+      // 8. Raised Top Lid Freshness Button + Tamper Band
+      const lidButton = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.25, 0.016, 32),
+        new THREE.MeshStandardMaterial({ color: deepColor, metalness: 0.65, roughness: 0.28 })
+      );
+      lidButton.position.y = 1.388;
+      g.add(lidButton);
+
+      // 9. Grounded contact shadow
+      addContactShadow(g, 0.55, 0.55);
+      return g;
+    }
+
+    // 6e. RETAIL CARTON BOX (Biscuits, Tea, Masala, Soap, Cereal, Chocolates) — 8 parts
+    function buildBoxModel(item, frontTex, backTex) {
+      const g = new THREE.Group();
+      const accent = item.color || 0x15803d;
+      const deepColor = darkenHex(accent, 0.62);
+      const w = 1.04, h = 1.34, d = 0.46;
+
+      // 1. Beveled retail carton via ExtrudeGeometry
+      const shape = new THREE.Shape();
+      const r = 0.045;
+      shape.moveTo(-w / 2 + r, -d / 2);
+      shape.lineTo(w / 2 - r, -d / 2);
+      shape.quadraticCurveTo(w / 2, -d / 2, w / 2, -d / 2 + r);
+      shape.lineTo(w / 2, d / 2 - r);
+      shape.quadraticCurveTo(w / 2, d / 2, w / 2 - r, d / 2);
+      shape.lineTo(-w / 2 + r, d / 2);
+      shape.quadraticCurveTo(-w / 2, d / 2, -w / 2, d / 2 - r);
+      shape.lineTo(-w / 2, -d / 2 + r);
+      shape.quadraticCurveTo(-w / 2, -d / 2, -w / 2 + r, -d / 2);
+
+      const boxGeo = new THREE.ExtrudeGeometry(shape, {
+        depth: h,
+        bevelEnabled: true,
+        bevelSegments: 4,
+        bevelSize: 0.022,
+        bevelThickness: 0.022
+      });
+      boxGeo.rotateX(-Math.PI / 2);
+
+      const boxMesh = new THREE.Mesh(
+        boxGeo,
+        new THREE.MeshPhysicalMaterial({
+          color: lightenHex(accent, 0.78),
+          bumpMap: paperBumpTex,
+          bumpScale: 0.007,
+          roughness: 0.38,
+          metalness: 0.04,
+          clearcoat: 0.34,
+          clearcoatRoughness: 0.25
+        })
+      );
+      boxMesh.position.y = 0.022;
+      boxMesh.castShadow = true;
+      boxMesh.receiveShadow = true;
+      g.add(boxMesh);
+
+      // 2. Top tuck-flap seam plate
+      const flapPlate = new THREE.Mesh(
+        new THREE.BoxGeometry(w - 0.08, 0.014, d - 0.08),
+        new THREE.MeshStandardMaterial({ color: accent, roughness: 0.42 })
+      );
+      flapPlate.position.y = h + 0.046;
+      g.add(flapPlate);
+
+      // 3. Metallic tear-strip ribbon near top
+      const tearRibbon = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.052, 0.036, d + 0.052),
+        brassMat
+      );
+      tearRibbon.position.y = h - 0.09;
+      g.add(tearRibbon);
+
+      // 4. Side vertical accent stripes
+      const sideStripeMat = new THREE.MeshStandardMaterial({ color: deepColor, roughness: 0.38 });
+      const leftStripe = new THREE.Mesh(new THREE.BoxGeometry(0.012, h - 0.1, 0.14), sideStripeMat);
+      leftStripe.position.set(-(w / 2 + 0.022), h / 2 + 0.022, 0);
+      const rightStripe = leftStripe.clone();
+      rightStripe.position.x = w / 2 + 0.022;
+      g.add(leftStripe, rightStripe);
+
+      // 5. Front Printed Hero Panel
+      const frontMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(w - 0.04, h - 0.06),
+        new THREE.MeshPhysicalMaterial({
+          map: frontTex,
+          roughness: 0.26,
+          clearcoat: 0.48
+        })
+      );
+      frontMesh.position.set(0, h / 2 + 0.022, d / 2 + 0.026);
+      g.add(frontMesh);
+
+      // 6. Back Printed Nutrition Panel
+      const backMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(w - 0.04, h - 0.06),
+        new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.42 })
+      );
+      backMesh.rotation.y = Math.PI;
+      backMesh.position.set(0, h / 2 + 0.022, -(d / 2 + 0.026));
+      g.add(backMesh);
+
+      // 7. Raised Embossed Quality Medallion
+      const medallion = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.092, 0.092, 0.016, 28),
+        brassMat
+      );
+      medallion.rotation.x = Math.PI / 2;
+      medallion.position.set(0.34, 1.12, d / 2 + 0.032);
+      g.add(medallion);
+
+      // 8. Grounded contact shadow
+      addContactShadow(g, 0.58, 0.36);
+      return g;
+    }
+
+    function buildProductPack(item) {
+      const frontTex = createFrontLabelTexture(item);
+      const backTex = createBackLabelTexture(item);
+      const kind = (item.packType || 'box').toLowerCase();
+      let model;
+      switch (kind) {
+        case 'pouch':
+          model = buildPouchModel(item, frontTex, backTex);
+          break;
+        case 'bottle':
+          model = buildBottleModel(item, frontTex, backTex);
+          break;
+        case 'carton':
+          model = buildCartonModel(item, frontTex, backTex);
+          break;
+        case 'jar':
+          model = buildJarModel(item, frontTex, backTex);
+          break;
+        default:
+          model = buildBoxModel(item, frontTex, backTex);
+          break;
+      }
+      model.userData.textures = [frontTex, backTex];
+      return model;
+    }
+
+    // =========================================================================
+    // 7. SCENE STATE, DISPOSE-SAFE PRODUCT LOADER & CAMERA DAMPING
+    // =========================================================================
+    const productsRoot = new THREE.Group();
+    turntableGroup.add(productsRoot);
+
+    let productGroups = [];
+    let currentItems = [];
+    let activeIndex = 0;
+    let autoSpin = true;
+    let isCameraGliding = false;
+    let pulseAmount = 0;
+
+    function disposeProductsRoot() {
+      for (const grp of productGroups) {
+        if (grp.userData.textures) {
+          for (const t of grp.userData.textures) t.dispose();
+        }
+        grp.traverse(child => {
+          if (child.isMesh) {
+            if (child.geometry) child.geometry.dispose();
+            if (child.material && child.material !== brassMat && child.material !== foilSilverMat && child.material !== emeraldTrimMat) {
+              child.material.dispose();
+            }
+          }
+        });
+        productsRoot.remove(grp);
+      }
+      productGroups = [];
+    }
+
+    function computeCameraGoalForIndex(idx, instant = false) {
+      const count = productGroups.length;
+      if (count === 0) return;
+      const safeIdx = Math.max(0, Math.min(idx, count - 1));
+      const grp = productGroups[safeIdx];
+
+      // Read world position of the selected pack on the turntable
+      turntableGroup.updateMatrixWorld(true);
+      grp.getWorldPosition(scratchWorldPos);
+
+      if (count === 1) {
+        scratchTargetGoal.set(0, 0.94, 0);
+        scratchCamGoal.set(0.55, 2.05, 4.15);
+      } else {
+        const outDir = scratchWorldPos.clone();
+        outDir.y = 0;
+        if (outDir.lengthSq() < 0.01) {
+          outDir.set(0, 0, 1);
+        } else {
+          outDir.normalize();
+        }
+        scratchTargetGoal.set(scratchWorldPos.x * 0.72, 0.88, scratchWorldPos.z * 0.72);
+        scratchCamGoal.set(
+          scratchWorldPos.x + outDir.x * 3.15 + 0.45,
+          2.05,
+          scratchWorldPos.z + outDir.z * 3.15
+        );
+      }
+
+      if (instant) {
+        controls.target.copy(scratchTargetGoal);
+        camera.position.copy(scratchCamGoal);
+        controls.update();
+        isCameraGliding = false;
+      } else {
+        isCameraGliding = true;
+      }
+    }
+
+    function updateHaloPosition() {
+      if (productGroups.length <= 1 || !productGroups[activeIndex]) {
+        focusHaloMesh.visible = productGroups.length === 1;
+        focusHaloMesh.position.set(0, 0.006, 0);
+        focusHaloMesh.scale.setScalar(1.22);
+        return;
+      }
+      const grp = productGroups[activeIndex];
+      focusHaloMesh.visible = true;
+      focusHaloMesh.position.set(grp.position.x, 0.006, grp.position.z);
+      focusHaloMesh.scale.setScalar(0.92);
+    }
+
+    function applyStudioTheme(themeName) {
+      const key = (themeName || 'emerald').toLowerCase();
+      if (key === 'daylight') {
+        const bg = new THREE.Color(0xebf1ec);
+        scene.background = bg;
+        scene.fog = new THREE.FogExp2(0xebf1ec, 0.044);
+        hemiLight.color.setHex(0xf3f9ff);
+        hemiLight.groundColor.setHex(0x96a69c);
+        hemiLight.intensity = 1.05;
+        keyLight.color.setHex(0xfff5e4);
+        keyLight.intensity = 2.45;
+        rimLight.color.setHex(0x4ade80);
+        rimLight.intensity = 0.85;
+        fillLight.intensity = 0.45;
+        floorMat.color.setHex(0xe2eae4);
+        sparkleMat.opacity = 0.35;
+        renderer.toneMappingExposure = 1.06;
+      } else if (key === 'pantry') {
+        const bg = new THREE.Color(0xf4ede0);
+        scene.background = bg;
+        scene.fog = new THREE.FogExp2(0xf4ede0, 0.048);
+        hemiLight.color.setHex(0xfff6e5);
+        hemiLight.groundColor.setHex(0x8d7255);
+        hemiLight.intensity = 0.95;
+        keyLight.color.setHex(0xffe5bd);
+        keyLight.intensity = 2.65;
+        rimLight.color.setHex(0xf59e0b);
+        rimLight.intensity = 1.05;
+        fillLight.intensity = 0.65;
+        floorMat.color.setHex(0xebe1cf);
+        sparkleMat.opacity = 0.45;
+        renderer.toneMappingExposure = 1.08;
+      } else {
+        // Default: Emerald Night Boutique Studio
+        const bg = new THREE.Color(0x0b1a13);
+        scene.background = bg;
+        scene.fog = new THREE.FogExp2(0x0b1a13, 0.052);
+        hemiLight.color.setHex(0x7be0ae);
+        hemiLight.groundColor.setHex(0x12221a);
+        hemiLight.intensity = 0.82;
+        keyLight.color.setHex(0xfff5e4);
+        keyLight.intensity = 2.85;
+        rimLight.color.setHex(0x22c55e);
+        rimLight.intensity = 1.65;
+        fillLight.intensity = 0.72;
+        floorMat.color.setHex(0x10221a);
+        sparkleMat.opacity = 0.72;
+        renderer.toneMappingExposure = 1.12;
+      }
+    }
+
+    function loadStudioScene(payload) {
+      let data = payload;
+      if (typeof payload === 'string') {
+        try {
+          data = JSON.parse(payload);
+        } catch (e) {
+          return;
+        }
+      }
+      if (!data || !Array.isArray(data.items) || data.items.length === 0) return;
+
+      disposeProductsRoot();
+      currentItems = data.items.slice(0, 6);
+      activeIndex = Math.max(0, Math.min(data.activeIndex || 0, currentItems.length - 1));
+      turntableGroup.rotation.y = 0;
+
+      const count = currentItems.length;
+      const singleMode = count === 1;
+
+      currentItems.forEach((item, idx) => {
+        const pack = buildProductPack(item);
+        pack.userData.productIndex = idx;
+        pack.traverse(child => {
+          child.userData.productIndex = idx;
+        });
+
+        if (singleMode) {
+          pack.scale.setScalar(1.26);
+          pack.position.set(0, 0, 0);
+          pack.rotation.y = -0.18;
+        } else {
+          const arcRadius = count <= 3 ? 1.12 : 1.32;
+          const angle = (idx / count) * Math.PI * 2;
+          pack.scale.setScalar(0.90);
+          pack.position.set(
+            Math.sin(angle) * arcRadius,
+            0,
+            Math.cos(angle) * arcRadius
+          );
+          // Face outward cleanly along the pedestal rim
+          pack.rotation.y = angle;
+        }
+        productsRoot.add(pack);
+        productGroups.push(pack);
+      });
+
+      if (data.theme) {
+        applyStudioTheme(data.theme);
+      }
+
+      updateHaloPosition();
+      computeCameraGoalForIndex(activeIndex, true);
+      bootOverlay.classList.add('hidden');
+    }
+
+    // Stop camera glide immediately when the user grabs the canvas to orbit/zoom
+    controls.addEventListener('start', () => {
+      isCameraGliding = false;
+    });
+
+    // Tap raycasting to select any 3D product directly in the scene
+    let downX = 0, downY = 0, downTime = 0;
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      downX = e.clientX;
+      downY = e.clientY;
+      downTime = performance.now();
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+      const elapsed = performance.now() - downTime;
+      if (dist > 14 || elapsed > 360 || productGroups.length === 0) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      scratchPointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      scratchPointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(scratchPointer, camera);
+      const hits = raycaster.intersectObjects(productGroups, true);
+      if (hits.length > 0) {
+        const hitIdx = hits[0].object.userData.productIndex;
+        if (typeof hitIdx === 'number' && hitIdx >= 0 && hitIdx < productGroups.length) {
+          activeIndex = hitIdx;
+          updateHaloPosition();
+          computeCameraGoalForIndex(hitIdx, false);
+          pulseAmount = 1.0;
+          if (window.AndroidBridge && typeof window.AndroidBridge.onSelectProduct === 'function') {
+            window.AndroidBridge.onSelectProduct(hitIdx);
+          }
+        }
+      }
+    });
+
+    // Global bridge functions callable from Android Compose
+    window.loadStudioScene = loadStudioScene;
+    window.focusProduct = (index) => {
+      if (typeof index !== 'number' || index < 0 || index >= productGroups.length) return;
+      activeIndex = index;
+      updateHaloPosition();
+      computeCameraGoalForIndex(index, false);
+      pulseAmount = 0.85;
+    };
+    window.setStudioTheme = (themeName) => {
+      applyStudioTheme(themeName);
+    };
+    window.setAutoSpin = (enabled) => {
+      autoSpin = Boolean(enabled);
+    };
+    window.resetCameraView = () => {
+      turntableGroup.rotation.y = 0;
+      if (productGroups.length > 1) {
+        scratchTargetGoal.set(0, 0.88, 0);
+        scratchCamGoal.set(0.0, 2.55, 5.45);
+        isCameraGliding = true;
+      } else {
+        computeCameraGoalForIndex(activeIndex, false);
+      }
+    };
+    window.triggerCartPulse = () => {
+      pulseAmount = 1.0;
+    };
+
+    // =========================================================================
+    // 8. RESIZE HANDLER & 60FPS DAMPED ANIMATION LOOP
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth;
+      const h = Math.max(window.innerHeight, 1);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+
+    applyStudioTheme('emerald');
+
+    // Render an immediate hero preview pack until Kotlin injects the live catalog payload
+    loadStudioScene({
+      theme: 'emerald',
+      activeIndex: 0,
+      items: [
+        {
+          id: 'preview',
+          name: 'Metl quick Fresh Pantry',
+          brand: 'Metl quick Select',
+          category: 'Daily Essentials',
+          variantLabel: '1 kg',
+          priceText: '₹125',
+          mrpText: '₹149',
+          discountPercent: 16,
+          isVeg: true,
+          color: 0x0c831f,
+          packType: 'pouch'
+        }
+      ]
+    });
+
+    if (window.AndroidBridge && typeof window.AndroidBridge.onStudioReady === 'function') {
+      window.AndroidBridge.onStudioReady();
+    }
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      const t = now * 0.001;
+
+      if (autoSpin) {
+        turntableGroup.rotation.y += dt * 0.24;
+      }
+
+      // Smooth exponential camera focus glide
+      if (isCameraGliding) {
+        const alpha = 1 - Math.exp(-6.2 * dt);
+        camera.position.lerp(scratchCamGoal, alpha);
+        controls.target.lerp(scratchTargetGoal, alpha);
+        if (
+          camera.position.distanceToSquared(scratchCamGoal) < 0.0005 &&
+          controls.target.distanceToSquared(scratchTargetGoal) < 0.0005
+        ) {
+          isCameraGliding = false;
+        }
+      }
+
+      // Subtle cart-add / tap micro-bounce on the active pack
+      if (pulseAmount > 0.001) {
+        pulseAmount = Math.max(0, pulseAmount - dt * 2.6);
+        const bounce = Math.sin(pulseAmount * Math.PI) * 0.11;
+        const activePack = productGroups[activeIndex];
+        if (activePack) {
+          activePack.position.y = bounce;
+        }
+        focusHaloMat.opacity = 0.55 + bounce * 3.5;
+      } else {
+        for (let i = 0; i < productGroups.length; i++) {
+          productGroups[i].position.y = 0;
+        }
+        focusHaloMat.opacity = 0.52 + Math.sin(t * 2.4) * 0.14;
+      }
+
+      // Update instanced floating studio sparkles with zero allocations
+      for (let i = 0; i < SPARKLE_COUNT; i++) {
+        const s = sparkleData[i];
+        const a = s.angle + t * s.speed;
+        const y = s.yBase + Math.sin(t * s.bobFreq + s.phase) * 0.18;
+        scratchDummy.position.set(Math.cos(a) * s.radius, y, Math.sin(a) * s.radius);
+        scratchDummy.rotation.set(t * 0.7 + s.phase, t * 0.9, 0);
+        const sc = s.scale * (0.75 + 0.25 * Math.sin(t * 2.1 + s.phase));
+        scratchDummy.scale.setScalar(sc);
+        scratchDummy.updateMatrix();
+        sparkleInstanced.setMatrixAt(i, scratchDummy.matrix);
+      }
+      sparkleInstanced.instanceMatrix.needsUpdate = true;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

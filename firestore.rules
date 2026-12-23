@@ -1,0 +1,165 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidOrderStatus(status) {
+      return status in [
+        'PLACED',
+        'PACKING',
+        'OUT_FOR_DELIVERY',
+        'DELIVERED',
+        'RETURNED',
+        'CANCELLED'
+      ];
+    }
+
+    function isValidOrder(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.orderNumber is string &&
+             data.orderNumber.size() >= 1 &&
+             data.orderNumber.size() <= 64 &&
+             data.status is string &&
+             isValidOrderStatus(data.status) &&
+             data.totalAmount is number &&
+             data.totalAmount >= 0 &&
+             data.totalAmount <= 10000000 &&
+             data.itemTotal is number &&
+             data.itemTotal >= 0 &&
+             data.itemTotal <= 10000000 &&
+             data.deliveryFee is number &&
+             data.deliveryFee >= 0 &&
+             data.deliveryFee <= 100000 &&
+             data.totalSavings is number &&
+             data.totalSavings >= 0 &&
+             data.totalSavings <= 10000000 &&
+             data.itemCount is int &&
+             data.itemCount >= 1 &&
+             data.itemCount <= 500 &&
+             data.totalUnits is int &&
+             data.totalUnits >= 1 &&
+             data.totalUnits <= 5000 &&
+             data.itemsSummary is string &&
+             data.itemsSummary.size() >= 1 &&
+             data.itemsSummary.size() <= 500 &&
+             data.itemLabels is list &&
+             data.itemLabels.size() >= 1 &&
+             data.itemLabels.size() <= 50 &&
+             data.itemLabels[0] is string &&
+             data.deliverySlotLabel is string &&
+             data.deliverySlotLabel.size() >= 1 &&
+             data.deliverySlotLabel.size() <= 160 &&
+             data.paymentMethodLabel is string &&
+             data.paymentMethodLabel.size() >= 1 &&
+             data.paymentMethodLabel.size() <= 160 &&
+             data.addressSnapshot is string &&
+             data.addressSnapshot.size() >= 1 &&
+             data.addressSnapshot.size() <= 400 &&
+             data.orderDateMillis is int &&
+             data.orderDateMillis >= 0 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time &&
+             (!('rating' in data) || (data.rating is int && data.rating >= 1 && data.rating <= 5)) &&
+             (!('ratingFeedback' in data) || (data.ratingFeedback is string && data.ratingFeedback.size() <= 500));
+    }
+
+    match /users/{userId}/orders/{orderId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(orderId);
+      allow list: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidId(orderId) &&
+                       incoming().keys().hasAll([
+                         'userId',
+                         'orderNumber',
+                         'status',
+                         'totalAmount',
+                         'itemTotal',
+                         'deliveryFee',
+                         'totalSavings',
+                         'itemCount',
+                         'totalUnits',
+                         'itemsSummary',
+                         'itemLabels',
+                         'deliverySlotLabel',
+                         'paymentMethodLabel',
+                         'addressSnapshot',
+                         'orderDateMillis',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId',
+                         'orderNumber',
+                         'status',
+                         'totalAmount',
+                         'itemTotal',
+                         'deliveryFee',
+                         'totalSavings',
+                         'itemCount',
+                         'totalUnits',
+                         'itemsSummary',
+                         'itemLabels',
+                         'deliverySlotLabel',
+                         'paymentMethodLabel',
+                         'addressSnapshot',
+                         'orderDateMillis',
+                         'createdAt',
+                         'updatedAt',
+                         'rating',
+                         'ratingFeedback'
+                       ]) &&
+                       isValidOrder(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidId(orderId) &&
+                       isValidOrder(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().orderNumber == existing().orderNumber &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().orderDateMillis == existing().orderDateMillis &&
+                       (
+                         // Action 1: Update status of an active (non-terminal) order
+                         (existing().status in ['PLACED', 'PACKING', 'OUT_FOR_DELIVERY'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         // Action 2: Submit or update rating on a delivered order
+                         (existing().status == 'DELIVERED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'ratingFeedback', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+  }
+}

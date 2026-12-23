@@ -1,0 +1,20 @@
+{
+  "name": "quickkart-backend-nodejs",
+  "version": "1.0.0",
+  "description": "Modular Express + Node.js REST API backend for QuickKart Quick-Commerce",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

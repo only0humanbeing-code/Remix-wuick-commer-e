@@ -1,0 +1,124 @@
+{
+  "entities": {
+    "CloudOrderRecord": {
+      "title": "CloudOrderRecord",
+      "description": "A user's persisted order history entry stored in Cloud Firestore, containing order date, total amount, status, and summary of items ordered.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the customer who owns this order."
+        },
+        "orderNumber": {
+          "type": "string",
+          "description": "Human-readable order identifier such as QK-84921."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "PLACED",
+            "PACKING",
+            "OUT_FOR_DELIVERY",
+            "DELIVERED",
+            "RETURNED",
+            "CANCELLED"
+          ],
+          "description": "Lifecycle status of the order."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Final grand total payable amount in INR."
+        },
+        "itemTotal": {
+          "type": "number",
+          "description": "Subtotal of ordered items in INR."
+        },
+        "deliveryFee": {
+          "type": "number",
+          "description": "Delivery and handling fee in INR."
+        },
+        "totalSavings": {
+          "type": "number",
+          "description": "Total discount and coupon savings in INR."
+        },
+        "itemCount": {
+          "type": "integer",
+          "description": "Number of distinct line items in the order."
+        },
+        "totalUnits": {
+          "type": "integer",
+          "description": "Total unit quantity across all ordered items."
+        },
+        "itemsSummary": {
+          "type": "string",
+          "description": "Concise human-readable summary of items ordered."
+        },
+        "itemLabels": {
+          "type": "array",
+          "description": "Bounded list of itemized line summaries (up to 50 items)."
+        },
+        "deliverySlotLabel": {
+          "type": "string",
+          "description": "Selected delivery speed or scheduled time slot."
+        },
+        "paymentMethodLabel": {
+          "type": "string",
+          "description": "Payment mode used for the order."
+        },
+        "addressSnapshot": {
+          "type": "string",
+          "description": "Snapshot of the delivery address at order placement time."
+        },
+        "orderDateMillis": {
+          "type": "integer",
+          "description": "Original epoch millisecond timestamp when the order was placed."
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Optional customer star rating from 1 to 5 for delivered orders."
+        },
+        "ratingFeedback": {
+          "type": "string",
+          "description": "Optional customer feedback text for delivered orders."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp() upon document creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp() on creation and updates."
+        }
+      },
+      "required": [
+        "userId",
+        "orderNumber",
+        "status",
+        "totalAmount",
+        "itemTotal",
+        "deliveryFee",
+        "totalSavings",
+        "itemCount",
+        "totalUnits",
+        "itemsSummary",
+        "itemLabels",
+        "deliverySlotLabel",
+        "paymentMethodLabel",
+        "addressSnapshot",
+        "orderDateMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/CloudOrderRecord"
+      },
+      "description": "Per-user order history collection isolated by authenticated Firebase Auth UID."
+    }
+  }
+}

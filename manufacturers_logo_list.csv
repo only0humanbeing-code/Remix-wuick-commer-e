@@ -1,0 +1,179 @@
+﻿Sr. No.,Brand ID,Company Name (Manufacturer),Origin,Product Count,Sub-Brands / Segment,Logo File / Status
+1,brand_hul,Hindustan Unilever,India / UK,87,"AXE, Best Foods, Brooke Bond Red Label, Brooke Bond Taj Mahal & 25 more",Uploaded (ic_mfg_hul.png)
+2,brand_itc,ITC Limited,India,53,"Aashirvaad, Bingo!, Candyman, Classmate & 13 more",Uploaded (ic_mfg_itc.png)
+3,brand_haldiram,Haldiram Snacks,India,61,"Haldiram's Bhujia, Haldiram's Chips, Haldiram's Cookies, Haldiram's Mithai & 1 more",Uploaded (ic_mfg_haldiram.png)
+4,brand_pepsico,PepsiCo India,USA,17,"Doritos, Kurkure, Lay's, Pepsi & 4 more",Uploaded (ic_mfg_pepsico.png)
+5,brand_dabur,Dabur India,India,32,"Dabur Amla, Dabur Anmol, Dabur Ayurveda, Dabur Gulabari & 8 more",Uploaded (ic_mfg_dabur.png)
+6,brand_mondelez,Mondelēz International,USA,24,"Bournvita, Cadbury, Cadbury Chocobakes, Cadbury Dairy Milk & 4 more",Uploaded (ic_mfg_mondelez.png)
+7,brand_tata,Tata Consumer Products,India,17,"Ching's Secret, Organic India, Smith & Jones, Tata Salt & 2 more",Uploaded (ic_mfg_tata.png)
+8,brand_britannia,Britannia Industries,India,7,"Bakers Pride, Bourbon, Good Day, NutriChoice & 1 more",Uploaded (ic_mfg_britannia.png)
+9,brand_godrej,Godrej Consumer Products,India,23,"Cinthol, Godrej, Godrej Aer, Godrej Expert & 5 more",Pending Logo
+10,brand_marico,Marico Limited,India,30,"Beardo, Hair & Care, Livon, Mediker & 4 more",Pending Logo
+11,brand_pg,Procter & Gamble,USA,22,"Ariel, Gillette, Head & Shoulders, Oral-B & 4 more",Pending Logo
+12,brand_nestle,Nestlé India,Switzerland,13,"KitKat, MAGGI, Munch & Nescafé",Pending Logo
+13,brand_parle,Parle Products,India,20,"Parle Biscuits, Parle Candies & Parle Rusk",Pending Logo
+14,brand_reckitt,Reckitt,UK,17,"Cherry Blossom, Colin, Dettol, Harpic & 1 more",Pending Logo
+15,brand_emami,Emami Limited,India,15,"Dermicool, Fair & Handsome, Kesh King, Navratna & 1 more",Pending Logo
+16,brand_ds_group,DS Group,India,12,"Catch, LuvIt & Pulse",Pending Logo
+17,brand_colgate,Colgate-Palmolive,USA,11,Colgate — Oral Care,Uploaded (ic_mfg_colgate.png)
+18,brand_zydus,Zydus Wellness,India,8,"Complan, Glucon-D, Nutralite & Nycil",Uploaded (ic_mfg_zydus.png)
+19,brand_cocacola,The Coca-Cola Company,USA,4,"Coca-Cola, Coke Zero & Schweppes",Uploaded (ic_mfg_cocacola.png)
+20,brand_adani,AWL Agri Business (Adani Wilmar),India,8,Fortune & Raag Gold,Pending Logo
+21,brand_patanjali,Patanjali Foods & Ayurved,India,8,"Mahakosh, Patanjali & Ruchi Gold",Uploaded (ic_mfg_patanjali.png)
+22,brand_kenvue,Kenvue (Johnson & Johnson),USA,12,"Clean & Clear, Johnson's Baby & Stayfree",Pending Logo
+23,brand_loreal,L'Oréal India,France,9,Garnier (Skin Care & Hair Care),Uploaded (ic_mfg_loreal.png)
+24,brand_veeba,VRB Consumer Products (Veeba),India,34,"Veeba, Wok Tok & Zyro",Uploaded (ic_mfg_veeba.png)
+25,brand_desai_brothers,Desai Brothers Ltd.,India,14,Mother's Recipe & Pitaara,Pending Logo
+26,brand_bikano,Bikanervala Foods (Bikano),India,33,"Bikano Makhana, Bikano Mithai & Bikano Namkeen",Pending Logo
+27,brand_mdh,Mahashian Di Hatti (MDH),India,27,MDH — Masalas & Spices,Pending Logo
+28,brand_goldiee,Shubham Goldiee Group,India,28,"Goldiee — Masalas & Spices & Noodle, Pasta, Vermicelli",Pending Logo
+29,brand_rajdhani,Victoria Foods (Rajdhani),India,33,Rajdhani & Rajdhani Fiesta,Pending Logo
+30,brand_unibic,Unibic Foods,India,22,"Unibic Cakes, Unibic Cookies & Unibic Swaadesi",Pending Logo
+31,brand_bisleri,Bisleri International,India,6,Bisleri & Bisleri Vedica,Pending Logo
+32,brand_amul,GCMMF (Amul),India,6,Amul — Dairy & Edible Oils & Ghee,Pending Logo
+33,brand_mother_dairy,Mother Dairy (NDDB),India,10,"Dhara, Mother Dairy & Safal",Pending Logo
+34,brand_cargill,Cargill India,USA,7,Nature Fresh & Rath,Pending Logo
+35,brand_kellogg,Kellanova (Kellogg India),USA,6,Kellogg's (Breakfast Cereals),Pending Logo
+36,brand_ferrero,Ferrero India,Italy,2,Kinder Joy & Nutella,Pending Logo
+37,brand_droetker,Dr. Oetker India,Germany,11,Dr. Oetker Kuppies & FunFoods,Pending Logo
+38,brand_orkla,Orkla India (MTR),Norway / India,7,MTR — Ready To Cook & Eat,Pending Logo
+39,brand_jyothy_labs,Jyothy Labs,India,4,Exo & Margo,Pending Logo
+40,brand_doms,DOMS Industries,India,2,"DOMS — Notebooks, Pens & School Supplies",Pending Logo
+41,brand_lots_wholesale,CP Wholesale India (LOTS),India / Thailand,26,"21 Brand, Healthy House, Kabo, LOTS Mandi Bulk & 3 more",Pending Logo
+42,brand_pansari,Pansari Group,India,11,"Chefy's, Oreal & Pansari",Pending Logo
+43,brand_parle_agro,Parle Agro,India,7,"Appy Fizz, Frooti & Smoodh",Pending Logo
+44,brand_perfetti,Perfetti Van Melle,Italy / Netherlands,6,"Alpenliebe, Center Fruit & Chocoliebe",Pending Logo
+45,brand_cavinkare,CavinKare,India,5,"Chik, Nyle & Spinz",Pending Logo
+46,brand_sc_johnson,SC Johnson,USA,5,"All Out, Kiwi Dranex & Mr. Muscle",Pending Logo
+47,brand_mars,Mars Wrigley,USA,3,"Boomer, Doublemint & Snickers",Pending Logo
+48,brand_pidilite,Pidilite Industries,India,3,"Fevicol, Fevikwik & Fevistick",Pending Logo
+49,brand_bonn,Bonn Group,India,10,Americana & Bonn,Pending Logo
+50,brand_haleon,Haleon,UK,10,Eno & Sensodyne,Pending Logo
+51,brand_hindustan_pencils,Hindustan Pencils (Nataraj & Apsara),India,9,Apsara & Nataraj,Pending Logo
+52,brand_vanesa,Vanesa Care (Denver & Envy),India,9,Denver & Envy,Pending Logo
+53,brand_aplus,Aplus Foods (Nuts About You),India,6,Aplus & Nuts About You,Pending Logo
+54,brand_bambino,Bambino Agro Industries,India,6,Bambino & Golden Shine,Pending Logo
+55,brand_linc,Linc Limited (Linc & Pentonic),India,5,Linc & Pentonic,Pending Logo
+56,brand_dppl,Dharampal Premchand (DPPL),India,2,Fru & Snack Factory,Pending Logo
+57,brand_hripl,Hygienic Research Institute,India,2,Streax & Super Vasmol,Pending Logo
+58,brand_mayora,Mayora Group,Indonesia,2,Kopiko & Malkist,Pending Logo
+59,brand_gd_foods,GD Foods Mfg. (Tops),India,15,"Tops — Spreads, Sauces, Ketchup & Pickles & Chutney",Pending Logo
+60,brand_jabsons,Jabsons Foods,India,14,"Jabsons — Snacks & Namkeen & Atta, Flours & Sooji",Pending Logo
+61,brand_earth_crust,Earth Crust (Let's Try),India,11,Let's Try — Snacks & Namkeen & Indian Mithai,Pending Logo
+62,brand_amrit_corp,Amrit Corp (Just),India,10,Just — Coffee & Dairy,Pending Logo
+63,brand_khadi,Khadi Natural Healthcare,India,10,Khadi Natural — Bath & Hand Wash & Hair Care,Pending Logo
+64,brand_greendot,Greendot Health Foods (Cornitos),India,9,Cornitos — Snacks & Namkeen,Pending Logo
+65,brand_idam,Idam Natural Wellness (Bella Vita),India,9,Bella Vita Luxury (Fragrances & Deos),Pending Logo
+66,brand_rd_foods,R.D. Food Products (Prabhat),India,9,Prabhat — Snacks & Namkeen,Pending Logo
+67,brand_sappe,Sappe (Mogu Mogu),Thailand,9,Mogu Mogu — Fruit Juices & Drinks,Pending Logo
+68,brand_aakash,Aakash Global Foods,India,8,"Aakash — Snacks & Namkeen & Atta, Flours & Sooji",Pending Logo
+69,brand_gaia,Cosmic Nutracos (Gaia),India,8,Gaia — Biscuits & Cookies & Breakfast Cereals,Pending Logo
+70,brand_kaleva,Kaleva Sweets,India,8,Kaleva — Indian Mithai,Pending Logo
+71,brand_agropure,AgroPure Capital Foods,India,7,AgroPure — Dals & Pulses,Pending Logo
+72,brand_gainda,Grand Chemical Works (Gainda),India,7,Gainda — All Purpose Cleaners,Pending Logo
+73,brand_pladis,Pladis Global (McVitie's),UK,7,McVitie's — Biscuits & Cookies,Pending Logo
+74,brand_deepak,Deepak Industries,India,6,"Deepak — Atta, Flours & Sooji & Rice & Rice Products",Pending Logo
+75,brand_gala,Freudenberg Gala,Germany / India,6,"Gala — Mops, Brushes & Scrubs",Pending Logo
+76,brand_holyland,Holyland Marketing (Golden Crown),India,6,"Golden Crown — Ready To Cook & Eat & Atta, Flours & Sooji",Pending Logo
+77,brand_luxor,Luxor Writing Instruments,India,6,"Luxor — Office & Art Stationery & Notebooks, Pens & School Supplies",Pending Logo
+78,brand_pan_foods,Parmanand & Sons (Pan Brand),India,6,"Pan Brand — Atta, Flours & Sooji",Pending Logo
+79,brand_pilot,Pilot Corporation,Japan,6,"Pilot — Notebooks, Pens & School Supplies",Pending Logo
+80,brand_sapphire,Sapphire Foods & Confectionery,India,6,Sapphire — Dry Fruits & Chocolates & Candies,Pending Logo
+81,brand_savour,Savour India,India,6,"Savour — Noodle, Pasta, Vermicelli",Pending Logo
+82,brand_agro_tech,Sundrop Brands (ACT II),India,6,ACT II — Snacks & Namkeen,Pending Logo
+83,brand_ashwmegh,Ashwmegh Spices,India,5,Ashwmegh — Dry Fruits & Snacks & Namkeen,Pending Logo
+84,brand_deys,Dey's Medical (Keo Karpin),India,5,Keo Karpin — Hair Care,Pending Logo
+85,brand_epigamia,Drums Food Int. (Epigamia),India,5,Epigamia — Dairy,Pending Logo
+86,brand_duracell,Duracell,USA,5,Duracell — Electrical Accessories,Pending Logo
+87,brand_krbl,KRBL Limited (India Gate),India,5,India Gate — Rice & Rice Products,Pending Logo
+88,brand_keya,Keya Foods Int.,India,5,Keya — Herbs & Seasonings,Pending Logo
+89,brand_lifestyle_foods,Lifestyle Foods (Chuk-De),India,5,Chuk-De — Masalas & Spices,Pending Logo
+90,brand_bectors,Mrs. Bectors Food (Cremica),India,5,Cremica — Biscuits & Cookies,Pending Logo
+91,brand_shri_lal_mahal,Shri Lal Mahal Group,India,5,Shri Lal Mahal — Rice & Rice Products,Pending Logo
+92,brand_stanvac,Stanvac Prime (Stanfresh),India,5,Stanfresh — Bath & Hand Wash & Detergents & Dishwash,Pending Logo
+93,brand_vijohn,Vi-John Group,India,5,Vi-John — Men's Grooming,Pending Logo
+94,brand_vini,Vini Cosmetics (Fogg),India,5,Fogg — Fragrances & Deos,Pending Logo
+95,brand_cello,BIC Cello India,France / India,4,"Cello — Notebooks, Pens & School Supplies",Pending Logo
+96,brand_bagrrys,Bagrry's India,India,4,Bagrry's — Breakfast Cereals,Pending Logo
+97,brand_bajaj,Bajaj Consumer Care,India,4,Bajaj Almond Drops (Hair Care),Pending Logo
+98,brand_bombay_shaving,Bombay Shaving Company,India,4,Bombay Shaving Company — Men's Grooming,Pending Logo
+99,brand_farmley,Connedit Business (Farmley),India,4,Farmley — Snacks & Namkeen,Pending Logo
+100,brand_delmonte,Del Monte Foods India,USA / India,4,"Del Monte — Spreads, Sauces, Ketchup",Pending Logo
+101,brand_dhampure,Dhampur Bio Organics,India,4,"Dhampure (Salt, Sugar & Jaggery)",Pending Logo
+102,brand_coolberg,Ghoshak Beverages (Coolberg),India,4,Coolberg — Energy & Soft Drinks,Pending Logo
+103,brand_himalaya,Himalaya Wellness,India,4,Himalaya — Skin Care,Pending Logo
+104,brand_kla,K.L.A. Foods (India),India,4,KLA (Fresh & Frozen),Pending Logo
+105,brand_ravi_foods,Ravi Foods (Dukes),India,4,Dukes — Biscuits & Cookies,Pending Logo
+106,brand_spt,SPT Foods,India,4,SPT — Fresh & Frozen,Pending Logo
+107,brand_uttam,Uttam Sugar Mills,India,4,"Uttam — Salt, Sugar & Jaggery",Pending Logo
+108,brand_aadiva,Aadiva Natural Care,India,3,Aadiva — Bath & Hand Wash,Pending Logo
+109,brand_bauli,Bauli India,Italy,3,Bauli Moonfils (Cakes & Pastries),Pending Logo
+110,brand_bunge,Bunge India (Dalda),USA,3,Dalda — Edible Oils & Ghee & Bulk HoReCa Oils & Staples,Pending Logo
+111,brand_das_foodtech,Das Foodtech (Pintola),India,3,"Pintola — Spreads, Sauces, Ketchup",Pending Logo
+112,brand_dlecta,Dlecta Foods,India,3,Dlecta — Dairy,Pending Logo
+113,brand_gm_foods,Godhan Masala Foods (GM Foods),India,3,"GM Foods — Ready To Cook & Eat & Atta, Flours & Sooji",Pending Logo
+114,brand_hamdard,Hamdard Laboratories,India,3,Hamdard — Fruit Juices & Drinks & Chyawanprash & Immunity,Pending Logo
+115,brand_reynolds,Reynolds Pens India,India,3,"Reynolds — Notebooks, Pens & School Supplies",Pending Logo
+116,brand_lijjat,Shri Mahila Griha Udyog (Lijjat),India,3,Lijjat — Ready To Cook & Eat,Pending Logo
+117,brand_hully_gully,Shyam Singh Industries (Hully Gully),India,3,Hully Gully — Snacks & Namkeen,Pending Logo
+118,brand_hersheys,The Hershey Company,USA,3,"Hershey's (Spreads, Sauces, Ketchup)",Pending Logo
+119,brand_vrs_foods,VRS Foods (Paras),India,3,Paras — Edible Oils & Ghee,Pending Logo
+120,brand_wonderland,Wonderland Foods,India,3,Wonderland — Dry Fruits,Pending Logo
+121,brand_yakult,Yakult Danone India,Japan,3,Yakult — Dairy,Pending Logo
+122,brand_adjavis,Adjavis Venture (Wottagirl),India,2,Wottagirl — Fragrances & Deos,Pending Logo
+123,brand_chicco,Artsana (Chicco),Italy,2,Chicco — Baby Accessories & Diapers & Wipes,Pending Logo
+124,brand_bikaji,Bikaji Foods Int.,India,2,Bikaji — Indian Mithai,Pending Logo
+125,brand_godesi,DESi Networks (GO DESi),India,2,GO DESi — Indian Mithai,Pending Logo
+126,brand_hauser,Hauser Germany (Flair),Germany,2,"Hauser — Notebooks, Pens & School Supplies",Pending Logo
+127,brand_himanshi,Himanshi Tissues (Jovial),India,2,"Jovial — Aluminium Foil & Food Wraps & Tissues, Napkins & Kitchen Rolls",Pending Logo
+128,brand_jalani,Jalani Enterprise,India,2,Jalani — Masalas & Spices & Fruit Juices & Drinks,Pending Logo
+129,brand_nabati,Kaldu Sari Nabati,Indonesia,2,Nabati — Biscuits & Cookies & Cakes & Pastries,Pending Logo
+130,brand_organic_tattva,Mehrotra Consumer (Organic Tattva),India,2,Organic Tattva — Organic Staples,Pending Logo
+131,brand_milkfood,Milkfood Limited,India,2,Milkfood — Edible Oils & Ghee,Pending Logo
+132,brand_uniball,Mitsubishi Pencil (Uni-ball),Japan,2,"Uni-ball — Notebooks, Pens & School Supplies",Pending Logo
+133,brand_ocean,Ocean Beverages,India,2,Ocean — Fruit Juices & Drinks,Pending Logo
+134,brand_vkc_nuts,VKC Nuts (Nutraj),India,2,Nutraj — Dry Fruits,Pending Logo
+135,brand_wipro,Wipro Consumer Care,India,2,Santoor (Bath & Hand Wash),Pending Logo
+136,brand_3m,3M India (Scotch-Brite),USA,1,"Scotch-Brite — Mops, Brushes & Scrubs",Pending Logo
+137,brand_aarush_agro,Aarush Agro (Aarzoo),India,1,Aarzoo — Rice & Rice Products,Pending Logo
+138,brand_ananda,Ananda Dairy,India,1,Ananda — Dairy,Pending Logo
+139,brand_lahori,Archian Foods (Lahori),India,1,Lahori Jeera (Energy & Soft Drinks),Pending Logo
+140,brand_btw,BTW India,India,1,BTW — Indian Mithai,Pending Logo
+141,brand_beiersdorf,Beiersdorf (Nivea),Germany,1,Nivea — Skin Care,Pending Logo
+142,brand_biotique,Bio Veda Action (Biotique),India,1,Biotique — Skin Care,Pending Logo
+143,brand_bolas,Bolas Agro (Bola's),India,1,Bola's — Dry Fruits,Pending Logo
+144,brand_continental,CCL Products (Continental),India,1,Continental — Tea,Pending Logo
+145,brand_cg_foods,CG Foods (Wai Wai),Nepal / India,1,"Wai Wai — Noodle, Pasta, Vermicelli",Pending Logo
+146,brand_dfm,DFM Foods (Crax),India,1,Crax — Snacks & Namkeen,Pending Logo
+147,brand_figaro,Deoleo (Figaro),Spain,1,Figaro — Oils & Vinegar,Pending Logo
+148,brand_everfresh,Everfresh Foils & Wraps,India,1,Everfresh — Aluminium Foil & Food Wraps,Pending Logo
+149,brand_flair,Flair Writing Industries,India,1,"Flair — Notebooks, Pens & School Supplies",Pending Logo
+150,brand_glenmark,Glenmark Pharmaceuticals,India,1,Scalpe (Hair Care),Pending Logo
+151,brand_grohe_rice,Grohe Agro Foods,India,1,Grohe — Rice & Rice Products,Pending Logo
+152,brand_hell,Hell Energy,Hungary,1,Hell Energy — Energy & Soft Drinks,Pending Logo
+153,brand_jk_paper,JK Paper Limited,India,1,JK Paper — Office & Art Stationery,Pending Logo
+154,brand_jivo,Jivo Wellness,India,1,Jivo — Oils & Vinegar,Pending Logo
+155,brand_kmf,KMF (Nandini),India,1,Nandini — Dairy,Pending Logo
+156,brand_ks_agro,KS Agro Impex (Double Chabi),India,1,Double Chabi — Rice & Rice Products,Pending Logo
+157,brand_kamal_sol,Kamal Solvent Extractions (Energymax),India,1,Energymax — Bulk HoReCa Oils & Staples,Pending Logo
+158,brand_kissan_mills,Kissan Foods (Flour Mills),India,1,"Kissan Chakki Atta (Atta, Flours & Sooji)",Pending Logo
+159,brand_lotte,Lotte Wellfood,South Korea,1,Lotte Choco Pie (Cakes & Pastries),Pending Logo
+160,brand_modi_naturals,Modi Naturals (Oleev),India,1,"Oleev Kitchen (Noodle, Pasta, Vermicelli)",Pending Logo
+161,brand_mdph,Mysore Deep Perfumery (Zed Black),India,1,Zed Black — Pooja Needs,Pending Logo
+162,brand_neeta,Neeta Mehandi,India,1,Neeta Mehandi — Hair Care,Pending Logo
+163,brand_nexton,Nexton Foods,India,1,Nexton — Fresh & Frozen,Pending Logo
+164,brand_oddy,Oddy Uniwraps (Atul Paper),India,1,Oddy — Office & Art Stationery,Pending Logo
+165,brand_daffodil,Olympia Tissues (Daffodil),India,1,"Daffodil — Tissues, Napkins & Kitchen Rolls",Pending Logo
+166,brand_pachranga,Pachranga International,India,1,Pachranga — Pickles & Chutney,Pending Logo
+167,brand_pugmark,Pugmark Home Care,India,1,"Pugmark — Mops, Brushes & Scrubs",Pending Logo
+168,brand_redbull,Red Bull,Austria,1,Red Bull — Energy & Soft Drinks,Pending Logo
+169,brand_madhusudan,SMC Foods (Madhusudan),India,1,Madhusudan — Edible Oils & Ghee,Pending Logo
+170,brand_savera_rice,Savera Rice India (Nidhi),India,1,Nidhi — Rice & Rice Products,Pending Logo
+171,brand_shah,Shah Namkeen,India,1,Shah Namkeen — Snacks & Namkeen,Pending Logo
+172,brand_shudh_garhwal,Shudh Garhwal Paneer,India,1,Shudh Garhwal — Dairy,Pending Logo
+173,brand_suppletek,Supple Tek Industries (Zeeba),India,1,Zeeba — Rice & Rice Products,Pending Logo
+174,brand_ttk,TTK Healthcare (Eva),India,1,Eva — Fragrances & Deos,Pending Logo
+175,brand_vpsa,VPSA Group (Thillai's),India,1,Thillai's — Masalas & Spices,Pending Logo
+176,brand_vicco,Vicco Laboratories,India,1,Vicco — Skin Care,Pending Logo
+177,brand_frutins,Vidya Sagar Foods (Frutin's),India,1,Frutin's — Ready To Cook & Eat,Pending Logo
+178,brand_weikfield,Weikfield Foods,India,1,Weikfield — Ready To Cook & Eat,Pending Logo

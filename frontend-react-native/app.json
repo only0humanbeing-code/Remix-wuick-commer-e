@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "QuickKart",
+    "slug": "quickkart-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.quickkart.mobile"
+    },
+    "ios": {
+      "bundleIdentifier": "com.quickkart.mobile"
+    }
+  }
+}

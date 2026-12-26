@@ -90,6 +90,7 @@ fun resolveMainCategoryDrawableRes(groupIdOrKey: String): Int = when (groupIdOrK
     "shop_stationery_toys_gifts", "stationery_toys_gifts" -> R.drawable.ic_cat_stationery
     "shop_paper_disposables", "paper_disposables" -> R.drawable.ic_past_paper_disposables
     "shop_industrial_catering", "industrial_catering" -> R.drawable.img_cat_industrial_catering
+    "shop_pantry", "pantry" -> R.drawable.img_cat_pantry
     "shop_ayurveda_wellness", "ayurveda_wellness" -> R.drawable.ic_cat_ayurveda
     "shop_electronics", "electronics" -> R.drawable.ic_past_electronics
     else -> R.drawable.ic_past_top_picks
@@ -234,6 +235,13 @@ fun resolveSubCategoryDrawableRes(groupId: String, subCategory: String): Int {
             "container" in sub || "packaging" in sub -> return R.drawable.img_sub_catering_containers
             "sauce" in sub || "seasoning" in sub -> return R.drawable.ic_sub_sauces_ketchup
             "cleaning" in sub || "hygiene" in sub -> return R.drawable.ic_sub_toilet_cleaners
+        }
+
+        "shop_pantry" -> when {
+            "tea" in sub || "coffee" in sub || "creamer" in sub -> return R.drawable.img_cat_pantry
+            "biscuit" in sub || "cookie" in sub || "snack" in sub -> return R.drawable.ic_cat_snacks
+            "sugar" in sub || "spread" in sub -> return R.drawable.ic_cat_foodgrains
+            "cup" in sub || "tissue" in sub -> return R.drawable.ic_sub_paper_plates_cups
         }
 
         "shop_ayurveda_wellness" -> when {

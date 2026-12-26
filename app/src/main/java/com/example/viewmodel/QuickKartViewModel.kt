@@ -20,6 +20,7 @@ import com.example.model.CartItemDetailed
 import com.example.model.CartSummary
 import com.example.model.Category
 import com.example.model.DeliverySlot
+import com.example.model.DietaryFilter
 import com.example.model.OrderLineItem
 import com.example.model.OrderRecord
 import com.example.model.OrderStatus
@@ -223,6 +224,7 @@ class QuickKartViewModel(
 
         val scoredMatches = allProducts.mapNotNull { prod ->
             val matchesCategory = filter.categoryId == null || prod.categoryId == filter.categoryId
+            val matchesCategoriesMulti = filter.selectedCategoryIds.isEmpty() || prod.categoryId in filter.selectedCategoryIds
             val matchesBrandSingle = filter.brandId == null || prod.brandId == filter.brandId
             val matchesSubBrand = filter.subBrand == null || prod.subBrand == filter.subBrand
             val matchesShopCategory = filter.shopCategory == null || prod.shopCategory == filter.shopCategory
@@ -233,12 +235,17 @@ class QuickKartViewModel(
             val matchesDiscount = filter.minDiscountPercent <= 0 || prod.variants.any { it.discountPercent >= filter.minDiscountPercent }
             val matchesRating = prod.rating >= filter.minRating
             val matchesPackSize = filter.selectedPackSizes.isEmpty() || prod.variants.any { it.label in filter.selectedPackSizes }
+            val matchesDietary = when (filter.dietaryFilter) {
+                DietaryFilter.ALL -> true
+                DietaryFilter.VEG -> prod.isVeg
+                DietaryFilter.NON_VEG -> !prod.isVeg
+            }
             val matchesStock = !filter.inStockOnly || prod.anyVariantInStock
 
-            if (!matchesCategory || !matchesBrandSingle || !matchesSubBrand ||
+            if (!matchesCategory || !matchesCategoriesMulti || !matchesBrandSingle || !matchesSubBrand ||
                 !matchesShopCategory || !matchesSubCategory || !matchesBrandsMulti ||
                 !matchesMinPrice || !matchesMaxPrice || !matchesDiscount || !matchesRating ||
-                !matchesPackSize || !matchesStock
+                !matchesPackSize || !matchesDietary || !matchesStock
             ) {
                 return@mapNotNull null
             }

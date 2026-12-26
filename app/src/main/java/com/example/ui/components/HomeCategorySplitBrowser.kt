@@ -11,6 +11,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -152,6 +155,17 @@ fun HomeCategorySplitBrowser(
     var inStockOnly by rememberSaveable(option.id) { mutableStateOf(false) }
     var vegOnly by rememberSaveable(option.id) { mutableStateOf(false) }
 
+    val defaultViewMode = when {
+        columnsPerRow >= 3 -> ProductViewMode.TRIPLE
+        columnsPerRow == 1 -> ProductViewMode.SINGLE
+        else -> ProductViewMode.DOUBLE
+    }
+    var viewModeName by rememberSaveable(option.id, columnsPerRow) {
+        mutableStateOf(defaultViewMode.name)
+    }
+    val activeViewMode = remember(viewModeName) {
+        ProductViewMode.entries.firstOrNull { it.name == viewModeName } ?: defaultViewMode
+    }
     var showFiltersMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showBrandMenu by remember { mutableStateOf(false) }
@@ -273,8 +287,8 @@ fun HomeCategorySplitBrowser(
             .toList()
     }
 
-    val productRows = remember(displayedProducts, columnsPerRow) {
-        displayedProducts.chunked(columnsPerRow.coerceAtLeast(1))
+    val productRows = remember(displayedProducts, activeViewMode) {
+        displayedProducts.chunked(activeViewMode.columns.coerceAtLeast(1))
     }
     val activeFilterCount = (if (inStockOnly) 1 else 0) + (if (vegOnly) 1 else 0)
     val hasAnyActiveFilter = activeFilterCount > 0 ||
@@ -413,6 +427,16 @@ fun HomeCategorySplitBrowser(
                             .fillMaxWidth()
                             .testTag("home_split_filter_strip")
                     ) {
+                        // View-layout toggle box (Single 1 / Double 2 / Triple 3)
+                        item(key = "pill_view_mode") {
+                            ProductViewModeToggleButton(
+                                currentMode = activeViewMode,
+                                onModeChange = { next -> viewModeName = next.name },
+                                boxHeight = 34.dp,
+                                tag = "split_view_mode_toggle"
+                            )
+                        }
+
                         // Filters Pill
                         item(key = "pill_filters") {
                             Box {
@@ -667,21 +691,144 @@ fun HomeCategorySplitBrowser(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                val effectiveCols = if (columnsPerRow >= 3) {
-                    when {
+                val effectiveCols = when (activeViewMode) {
+                    ProductViewMode.SINGLE -> 1
+                    ProductViewMode.DOUBLE -> 2
+                    ProductViewMode.TRIPLE -> when {
                         maxWidth >= 840.dp -> 5
                         maxWidth >= 600.dp -> 4
                         else -> 3
                     }
-                } else {
-                    columnsPerRow.coerceAtLeast(1)
                 }
                 val activeRows = remember(displayedProducts, effectiveCols) {
                     displayedProducts.chunked(effectiveCols)
                 }
 
+                AnimatedContent(
+                    targetState = selectedSubCategory,
+                    transitionSpec = {
+                        val allTabs = listOf<String?>(null) + railSubCategories
+                        val fromIdx = allTabs.indexOf(initialState).coerceAtLeast(0)
+                        val toIdx = allTabs.indexOf(targetState).coerceAtLeast(0)
+                        val forward = toIdx >= fromIdx
+                        (slideInHorizontally(
+                            initialOffsetX = { if (forward) (it * 0.55f).roundToInt() else -(it * 0.55f).roundToInt() },
+                            animationSpec = tween(durationMillis = 270, easing = SlideNavEasing)
+                        ) + fadeIn(animationSpec = tween(210))) togetherWith (
+                            slideOutHorizontally(
+                                targetOffsetX = { if (forward) -(it / 3) else (it / 3) },
+                                animationSpec = tween(durationMillis = 240, easing = SlideNavEasing)
+                            ) + fadeOut(animationSpec = tween(160))
+                        )
+                    },
+                    label = "split_subcat_product_slide",
+                    modifier = Modifier.fillMaxSize()
+                ) { targetSub ->
+                    val targetSubProducts = remember(categoryProducts, targetSub) {
+                        if (targetSub.isNullOrBlank()) {
+                            categoryProducts
+                        } else {
+                            val exact = categoryProducts.filter { it.subCategory.equals(targetSub, ignoreCase = true) }
+                            if (exact.isNotEmpty()) exact else {
+                                val token = targetSub.lowercase().substringBefore(",").substringBefore("&").trim()
+                                categoryProducts.filter {
+                                    it.name.lowercase().contains(token) || it.subCategory.lowercase().contains(token)
+                                }
+                            }
+                        }
+                    }
+                    val targetBrands = remember(targetSubProducts, brandById) {
+                        targetSubProducts
+                            .map { p -> p.subBrand.ifBlank { brandById[p.brandId]?.name.orEmpty() } }
+                            .filter { it.isNotBlank() }
+                            .groupingBy { it }
+                            .eachCount()
+                            .entries
+                            .sortedByDescending { it.value }
+                            .map { it.key }
+                            .take(16)
+                    }
+                    val targetBrand = remember(selectedBrandName, targetBrands) {
+                        if (selectedBrandName != null && selectedBrandName in targetBrands) selectedBrandName else null
+                    }
+                    val targetDisplayedProducts = remember(
+                        targetSubProducts,
+                        trimmedSearch,
+                        targetBrand,
+                        priceBucket,
+                        inStockOnly,
+                        vegOnly,
+                        sortMode,
+                        brandById
+                    ) {
+                        targetSubProducts
+                            .asSequence()
+                            .filter { p ->
+                                if (trimmedSearch.isBlank()) true else {
+                                    val bName = p.subBrand.ifBlank { brandById[p.brandId]?.name.orEmpty() }
+                                    p.name.contains(trimmedSearch, ignoreCase = true) ||
+                                        bName.contains(trimmedSearch, ignoreCase = true) ||
+                                        p.subCategory.contains(trimmedSearch, ignoreCase = true) ||
+                                        p.articleNo.contains(trimmedSearch, ignoreCase = true)
+                                }
+                            }
+                            .filter { p ->
+                                if (targetBrand == null) true else {
+                                    val bName = p.subBrand.ifBlank { brandById[p.brandId]?.name.orEmpty() }
+                                    bName.equals(targetBrand, ignoreCase = true)
+                                }
+                            }
+                            .filter { p ->
+                                val price = p.defaultVariant.sellingPrice
+                                when (priceBucket) {
+                                    SplitPriceBucket.ANY -> true
+                                    SplitPriceBucket.UNDER_50 -> price <= 50.0
+                                    SplitPriceBucket.UNDER_100 -> price <= 100.0
+                                    SplitPriceBucket.RANGE_100_300 -> price in 100.0..300.0
+                                    SplitPriceBucket.ABOVE_300 -> price >= 300.0
+                                }
+                            }
+                            .filter { p -> !inStockOnly || p.defaultVariant.isInStock }
+                            .filter { p -> !vegOnly || p.isVeg }
+                            .let { seq ->
+                                when (sortMode) {
+                                    SplitSortMode.RELEVANCE -> seq.sortedWith(
+                                        compareByDescending<Product> { it.defaultVariant.isInStock }
+                                            .thenByDescending { it.isFeatured }
+                                            .thenByDescending { it.reviewCount }
+                                    )
+                                    SplitSortMode.PRICE_LOW -> seq.sortedWith(
+                                        compareByDescending<Product> { it.defaultVariant.isInStock }
+                                            .thenBy { it.defaultVariant.sellingPrice }
+                                    )
+                                    SplitSortMode.PRICE_HIGH -> seq.sortedWith(
+                                        compareByDescending<Product> { it.defaultVariant.isInStock }
+                                            .thenByDescending { it.defaultVariant.sellingPrice }
+                                    )
+                                    SplitSortMode.TOP_RATED -> seq.sortedWith(
+                                        compareByDescending<Product> { it.defaultVariant.isInStock }
+                                            .thenByDescending { it.rating }
+                                            .thenByDescending { it.reviewCount }
+                                    )
+                                }
+                            }
+                            .toList()
+                    }
+                    val targetActiveRows = remember(targetDisplayedProducts, effectiveCols) {
+                        targetDisplayedProducts.chunked(effectiveCols)
+                    }
+                    val targetGridState = if (targetSub == selectedSubCategory) {
+                        gridState
+                    } else {
+                        remember(option.id, targetSub) { LazyListState() }
+                    }
+                    // Shadow outer names cleanly within this sliding page scope
+                    val displayedProducts = targetDisplayedProducts
+                    val activeRows = targetActiveRows
+                    val productRows = targetActiveRows
+
                 LazyColumn(
-                    state = gridState,
+                    state = targetGridState,
                     contentPadding = PaddingValues(
                         bottom = if (hasCartItems) 104.dp else 28.dp
                     ),
@@ -692,7 +839,7 @@ fun HomeCategorySplitBrowser(
                 ) {
                 // Soft Tinted Category Hero Header Banner (like Blinkit's "Fresh seasonal fruits" wash)
                 item(key = "split_hero_banner") {
-                    val bannerTitle = selectedSubCategory ?: option.sectionTitle
+                    val bannerTitle = targetSub ?: option.sectionTitle
                     val bannerSubtitle = if (displayedProducts.size == 1) {
                         "1 product • Express $etaMinutes-min delivery"
                     } else {
@@ -751,10 +898,10 @@ fun HomeCategorySplitBrowser(
                                     modifier = Modifier.size(48.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        if (selectedSubCategory != null) {
+                                        if (targetSub != null) {
                                             HomeSubCategoryProductArtwork(
                                                 groupId = option.id,
-                                                subCategory = selectedSubCategory!!,
+                                                subCategory = targetSub,
                                                 modifier = Modifier.fillMaxSize()
                                             )
                                         } else if (option.iconRes != null) {
@@ -870,6 +1017,38 @@ fun HomeCategorySplitBrowser(
                             }
                         }
                     }
+                } else if (activeViewMode == ProductViewMode.SINGLE) {
+                    // Single-product horizontal DMart-Ready style card list
+                    items(
+                        items = displayedProducts,
+                        key = { product -> "split_single_${product.id}" }
+                    ) { product ->
+                        ProductSingleRowCard(
+                            product = product,
+                            brand = brandById[product.brandId],
+                            qtyForVariant = { vid ->
+                                cartQtyByProductVariant["${product.id}_$vid"]
+                                    ?: if (vid == product.defaultVariant.id) (cartQtyByProductId[product.id] ?: 0) else 0
+                            },
+                            onProductClick = { onProductClick(product) },
+                            onAddClick = { vid ->
+                                if (onAddVariantClick != null) onAddVariantClick(product, vid)
+                                else onAddClick(product)
+                            },
+                            onIncrementClick = { vid ->
+                                if (onIncrementVariantClick != null) onIncrementVariantClick(product, vid)
+                                else onIncrementClick(product)
+                            },
+                            onDecrementClick = { vid ->
+                                if (onDecrementVariantClick != null) onDecrementVariantClick(product, vid)
+                                else onDecrementClick(product)
+                            },
+                            isSaved = product.id in savedProductIds,
+                            onSaveClick = onSaveClick?.let { cb -> { cb(product) } },
+                            etaMinutes = etaMinutes,
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        )
+                    }
                 } else if (effectiveCols >= 3) {
                     // Truly lazy 3-Column Blinkit-style Product Grid (adaptive 3/4/5 cols)
                     items(
@@ -978,7 +1157,7 @@ fun HomeCategorySplitBrowser(
                                 val shopTitle = option.shopCategoryTitle
                                 if (onSeeAllInCatalog != null && shopTitle != null) {
                                     Surface(
-                                        onClick = { onSeeAllInCatalog(shopTitle, selectedSubCategory) },
+                                        onClick = { onSeeAllInCatalog(shopTitle, targetSub) },
                                         shape = RoundedCornerShape(12.dp),
                                         color = surfaceColor,
                                         border = BorderStroke(1.dp, outlineColor.copy(alpha = 0.55f)),
@@ -1033,6 +1212,7 @@ fun HomeCategorySplitBrowser(
                     }
                 }
             }
+                }
             }
         }
     }

@@ -26,11 +26,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,21 +57,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ai.AiChatMessage
 import com.example.model.Product
+import com.example.model.SupportDepartment
+import com.example.model.SupportTicket
+import com.example.model.SupportTicketStatus
 import com.example.ui.components.ProductVisual
+import com.example.ui.components.VoiceSearchUiState
+import com.example.ui.components.rememberGroceryVoiceSearchController
 import com.example.ui.theme.QuickAmber
 import com.example.ui.theme.QuickGreen
-import com.example.ui.theme.QuickGreenDark
 import com.example.ui.theme.QuickMuted
 import com.example.ui.theme.QuickRed
 import com.example.ui.theme.QuickRedContainer
 import com.example.util.FormatUtils
 
 private val conciergeQuickPrompts = listOf(
+    "Track my order",
+    "Payment help",
+    "Report an issue",
     "Aaj dinner mein kya banaun?",
-    "High-protein veg snacks",
-    "House party under ₹500",
-    "Monthly kitchen staples list",
-    "Rainy day chai & snacks"
+    "Monthly kitchen staples list"
 )
 
 @Composable
@@ -74,13 +86,44 @@ fun AiConciergeTab(
     onClearChat: () -> Unit,
     onAddProduct: (Product) -> Unit,
     onProductClick: (Product) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAddAllProducts: (List<Product>) -> Unit = { list -> list.forEach(onAddProduct) },
+    onSwitchToScanTab: () -> Unit = {},
+    onMatchShoppingListText: (String) -> Unit = {},
+    activeTicket: SupportTicket? = null,
+    onlineStaffCount: Int = 0,
+    latestOrderId: String? = null,
+    aiConversationSummary: () -> String = { "Customer requested human support." },
+    onEscalateToHuman: (SupportDepartment, String) -> Unit = { _, _ -> },
+    onSendLiveSupportMessage: (ticketId: String, text: String) -> Unit = { _, _ -> },
+    onRateResolvedTicket: (ticketId: String, stars: Int, feedback: String) -> Unit = { _, _, _ -> }
 ) {
     var input by rememberSaveable { mutableStateOf("") }
-    val listState = rememberLazyListState()
+    var isInLiveSupportMode by rememberSaveable(activeTicket?.id) {
+        mutableStateOf(activeTicket != null && activeTicket.status != SupportTicketStatus.RESOLVED)
+    }
+    var showShoppingListSheet by rememberSaveable { mutableStateOf(false) }
+    var showEscalateDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingEscalateDept by remember { mutableStateOf(SupportDepartment.GENERAL) }
 
-    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
-        if (messages.isNotEmpty()) {
+    val voiceController = rememberGroceryVoiceSearchController(
+        onPartialQuery = { partial -> input = partial },
+        onFinalQuery = { finalQuery -> if (finalQuery.isNotBlank()) input = finalQuery }
+    )
+    val isVoiceListening = voiceController.uiState is VoiceSearchUiState.Listening
+
+    val listState = rememberLazyListState()
+    val liveMessagesCount = activeTicket?.messages?.size ?: 0
+
+    LaunchedEffect(
+        isInLiveSupportMode,
+        messages.size,
+        messages.lastOrNull()?.text?.length,
+        liveMessagesCount
+    ) {
+        if (isInLiveSupportMode && liveMessagesCount > 0) {
+            listState.animateScrollToItem(liveMessagesCount - 1)
+        } else if (!isInLiveSupportMode && messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
         }
     }
@@ -90,6 +133,79 @@ fun AiConciergeTab(
             .fillMaxSize()
             .imePadding()
     ) {
+        // Active Live Support status banner OR subtle human-support shortcut strip
+        if (activeTicket != null && isInLiveSupportMode) {
+            LiveSupportStatusBanner(
+                ticket = activeTicket,
+                onReturnToAi = { isInLiveSupportMode = false }
+            )
+        } else {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (activeTicket != null && activeTicket.status != SupportTicketStatus.RESOLVED) {
+                            "Live chat active • ${activeTicket.assignedStaffName ?: "Queued"}"
+                        } else {
+                            "Metl AI • English & Hinglish"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        onClick = {
+                            if (activeTicket != null && activeTicket.status != SupportTicketStatus.RESOLVED) {
+                                isInLiveSupportMode = true
+                            } else {
+                                pendingEscalateDept = SupportDepartment.GENERAL
+                                showEscalateDialog = true
+                            }
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = QuickGreen.copy(alpha = 0.14f),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("concierge_human_handoff_chip")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SupportAgent,
+                                contentDescription = "Talk to Human Staff",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (activeTicket != null && activeTicket.status != SupportTicketStatus.RESOLVED) {
+                                    "Open Live Chat"
+                                } else {
+                                    "Human Staff"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Conversation feed (switches seamlessly between AI Concierge and Live Human Staff thread)
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -98,40 +214,96 @@ fun AiConciergeTab(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(messages, key = { it.id }) { msg ->
-                ChatBubble(
-                    message = msg,
-                    onAddProduct = onAddProduct,
-                    onProductClick = onProductClick
-                )
+            if (isInLiveSupportMode && activeTicket != null) {
+                items(activeTicket.messages, key = { it.id }) { supMsg ->
+                    SupportMessageRow(supMsg)
+                }
+                if (activeTicket.status == SupportTicketStatus.RESOLVED) {
+                    item(key = "rating_${activeTicket.id}") {
+                        SupportRatingCard(
+                            ticket = activeTicket,
+                            onSubmitRating = { stars, fb ->
+                                onRateResolvedTicket(activeTicket.id, stars, fb)
+                            }
+                        )
+                    }
+                }
+            } else {
+                items(messages, key = { it.id }) { msg ->
+                    ChatBubble(
+                        message = msg,
+                        onAddProduct = onAddProduct,
+                        onAddAllProducts = onAddAllProducts,
+                        onProductClick = onProductClick,
+                        onEscalateClick = { dept ->
+                            pendingEscalateDept = dept
+                            showEscalateDialog = true
+                        }
+                    )
+                }
             }
         }
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(conciergeQuickPrompts) { prompt ->
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    onClick = { onSendMessage(prompt) },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("ai_chat_quick_${prompt.hashCode()}")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = prompt,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                        )
+        // Quick-help chips (shown in AI mode)
+        if (!isInLiveSupportMode) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = QuickGreen.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, QuickGreen.copy(alpha = 0.35f)),
+                        onClick = { showShoppingListSheet = true },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("ai_chat_quick_shopping_list")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Checklist,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Shopping List",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+                items(conciergeQuickPrompts) { prompt ->
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        onClick = { onSendMessage(prompt) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("ai_chat_quick_${prompt.hashCode()}")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = prompt,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
+        // Composer bar (Clear/Attach + Input + Voice Mic + Send)
+        val inputDisabled = isInLiveSupportMode && activeTicket?.status == SupportTicketStatus.RESOLVED
         Surface(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 4.dp,
@@ -141,25 +313,49 @@ fun AiConciergeTab(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                IconButton(
-                    onClick = onClearChat,
-                    modifier = Modifier.testTag("ai_chat_clear_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteSweep,
-                        contentDescription = "Clear chat",
-                        tint = QuickMuted
-                    )
+                if (!isInLiveSupportMode) {
+                    IconButton(
+                        onClick = { showShoppingListSheet = true },
+                        modifier = Modifier.testTag("ai_chat_attach_list_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Checklist,
+                            contentDescription = "Attach shopping list",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(
+                        onClick = onClearChat,
+                        modifier = Modifier.testTag("ai_chat_clear_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteSweep,
+                            contentDescription = "Clear chat",
+                            tint = QuickMuted
+                        )
+                    }
                 }
 
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    placeholder = { Text("Ask in English or Hinglish...") },
+                    enabled = !inputDisabled,
+                    placeholder = {
+                        Text(
+                            text = when {
+                                inputDisabled -> "Chat resolved"
+                                isVoiceListening -> "Listening..."
+                                isInLiveSupportMode -> "Message support staff..."
+                                else -> "Ask in English or Hinglish..."
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     maxLines = 3,
                     shape = RoundedCornerShape(24.dp),
                     modifier = Modifier
@@ -168,14 +364,30 @@ fun AiConciergeTab(
                 )
 
                 IconButton(
+                    onClick = { voiceController.onToggleMic() },
+                    enabled = !inputDisabled,
+                    modifier = Modifier.testTag("ai_chat_mic_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = "Voice input",
+                        tint = if (isVoiceListening) QuickRed else MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                IconButton(
                     onClick = {
                         val text = input.trim()
-                        if (text.isNotEmpty() && !isSending) {
+                        if (text.isNotEmpty() && !inputDisabled) {
                             input = ""
-                            onSendMessage(text)
+                            if (isInLiveSupportMode && activeTicket != null) {
+                                onSendLiveSupportMessage(activeTicket.id, text)
+                            } else if (!isSending) {
+                                onSendMessage(text)
+                            }
                         }
                     },
-                    enabled = input.isNotBlank() && !isSending,
+                    enabled = input.isNotBlank() && !inputDisabled && (isInLiveSupportMode || !isSending),
                     modifier = Modifier.testTag("ai_chat_send_btn")
                 ) {
                     Box(
@@ -183,11 +395,12 @@ fun AiConciergeTab(
                         modifier = Modifier
                             .size(40.dp)
                             .background(
-                                if (input.isNotBlank() && !isSending) QuickGreen else MaterialTheme.colorScheme.surfaceVariant,
+                                if (input.isNotBlank() && !inputDisabled && (isInLiveSupportMode || !isSending)) QuickGreen
+                                else MaterialTheme.colorScheme.surfaceVariant,
                                 CircleShape
                             )
                     ) {
-                        if (isSending) {
+                        if (!isInLiveSupportMode && isSending) {
                             CircularProgressIndicator(
                                 color = Color.White,
                                 modifier = Modifier.size(18.dp),
@@ -197,7 +410,7 @@ fun AiConciergeTab(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.Send,
                                 contentDescription = "Send message",
-                                tint = if (input.isNotBlank()) Color.White else QuickMuted,
+                                tint = if (input.isNotBlank() && !inputDisabled) Color.White else QuickMuted,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -206,13 +419,38 @@ fun AiConciergeTab(
             }
         }
     }
+
+    if (showShoppingListSheet) {
+        ConciergeShoppingListSheet(
+            onScanListClick = onSwitchToScanTab,
+            onPasteListSubmit = onMatchShoppingListText,
+            onDismiss = { showShoppingListSheet = false }
+        )
+    }
+
+    if (showEscalateDialog) {
+        EscalateToHumanDialog(
+            defaultDepartment = pendingEscalateDept,
+            latestOrderId = latestOrderId,
+            aiSummary = aiConversationSummary(),
+            onlineCount = onlineStaffCount,
+            onConfirm = { dept, note ->
+                showEscalateDialog = false
+                onEscalateToHuman(dept, note)
+                isInLiveSupportMode = true
+            },
+            onDismiss = { showEscalateDialog = false }
+        )
+    }
 }
 
 @Composable
 private fun ChatBubble(
     message: AiChatMessage,
     onAddProduct: (Product) -> Unit,
-    onProductClick: (Product) -> Unit
+    onAddAllProducts: (List<Product>) -> Unit,
+    onProductClick: (Product) -> Unit,
+    onEscalateClick: (SupportDepartment) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -311,7 +549,7 @@ private fun ChatBubble(
                                 Text(
                                     text = "${prod.defaultVariant.label} • ${FormatUtils.inr(prod.defaultVariant.sellingPrice)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = QuickGreenDark,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -334,6 +572,71 @@ private fun ChatBubble(
                                 }
                             }
                         }
+                    }
+                }
+            }
+            if (message.recommendedProducts.size > 1) {
+                OutlinedButton(
+                    onClick = { onAddAllProducts(message.recommendedProducts) },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Icon(Icons.Rounded.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add All ${message.recommendedProducts.size} to Cart", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // Inline Human-Staff escalation prompt when AI flags an unresolved issue
+        if (message.shouldOfferHumanHandoff && !message.isStreaming) {
+            val dept = message.suggestedDepartment ?: SupportDepartment.GENERAL
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, QuickGreen.copy(alpha = 0.45f)),
+                modifier = Modifier.padding(end = 32.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(QuickGreen.copy(alpha = 0.14f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SupportAgent,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Need a human specialist?",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Connect directly to ${dept.label}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Button(
+                        onClick = { onEscalateClick(dept) },
+                        colors = ButtonDefaults.buttonColors(containerColor = QuickGreen),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("ai_chat_escalate_inline_btn")
+                    ) {
+                        Text("Connect", fontWeight = FontWeight.Bold)
                     }
                 }
             }

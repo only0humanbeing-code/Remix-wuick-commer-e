@@ -111,6 +111,40 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "An escalated AI-to-human customer support ticket tied to the customer's authenticated UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the customer." },
+        "customerName": { "type": "string", "description": "Display name of the customer." },
+        "department": { "type": "string", "enum": ["ORDER_DELIVERY", "PAYMENT_REFUND", "COMPLAINT", "GENERAL"] },
+        "status": { "type": "string", "enum": ["WAITING_STAFF", "CONNECTED", "RESOLVED"] },
+        "aiSummary": { "type": "string", "description": "Concise issue summary handed over from Metl AI." },
+        "orderId": { "type": "string", "description": "Optional related order ID." },
+        "assignedStaffName": { "type": "string", "description": "Assigned human staff specialist name." },
+        "rating": { "type": "integer", "description": "Optional 1-5 resolution rating." },
+        "ratingFeedback": { "type": "string", "description": "Optional customer feedback after resolution." },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "customerName", "department", "status", "aiSummary", "createdAtMillis", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Individual message inside an escalated support ticket chat thread.",
+      "type": "object",
+      "properties": {
+        "senderType": { "type": "string", "enum": ["customer", "staff", "system"] },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "timestampMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderType", "senderName", "text", "timestampMillis", "createdAt"]
     }
   },
   "firestore": {
@@ -119,6 +153,18 @@
         "$ref": "#/entities/CloudOrderRecord"
       },
       "description": "Per-user order history collection isolated by authenticated Firebase Auth UID."
+    },
+    "/users/{userId}/support_tickets/{ticketId}": {
+      "schema": {
+        "$ref": "#/entities/SupportTicket"
+      },
+      "description": "Per-user AI-to-human live support tickets."
+    },
+    "/users/{userId}/support_tickets/{ticketId}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/SupportMessage"
+      },
+      "description": "Ordered message log for a support ticket."
     }
   }
 }

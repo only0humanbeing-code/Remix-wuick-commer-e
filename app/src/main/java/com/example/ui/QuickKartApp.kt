@@ -11,8 +11,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import com.example.ui.components.SlideNavEasing
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +39,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.rounded.Add
@@ -44,6 +48,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.ShoppingCart
@@ -79,6 +84,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -91,13 +97,19 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.local.ShopCategoryTaxonomy
+import com.example.data.remote.SupportChatRepository
 import com.example.model.Product
 import com.example.model.SavedAddress
+import com.example.model.SupportTicketStatus
 import com.example.ui.components.FilterSortBottomSheet
+import com.example.ui.components.SmartShoppingListParser
 import com.example.ui.components.FloatingMiniCartButton
 import com.example.ui.components.HomeCategoryFilterOption
 import com.example.ui.components.HomeCategoryFilters
 import com.example.ui.components.SelectDeliveryLocationModal
+import com.example.ui.components.ServiceHubBrandedHeader
+import com.example.ui.components.ServiceHubShellScreen
+import com.example.ui.components.ServiceHubVertical
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AiStudioScreen
@@ -133,6 +145,8 @@ object QuickKartRoutes {
     const val MANUFACTURERS = "manufacturers"
     const val CATALOG = "catalog"
     const val ORDERS = "orders"
+    const val PRINT = "print"
+    const val SERVICE_HUB = "service_hub/{serviceId}"
     const val ORDER_DETAIL = "order/{orderId}"
     const val CART = "cart"
     const val ACCOUNT = "account"
@@ -147,6 +161,7 @@ object QuickKartRoutes {
     const val STUDIO_3D = "studio_3d/{mode}/{productId}"
     const val AI_STUDIO = "ai_studio/{initialTab}"
 
+    fun serviceHub(serviceId: String) = "service_hub/${Uri.encode(serviceId)}"
     fun orderDetail(orderId: String) = "order/${Uri.encode(orderId)}"
     fun productDetail(productId: String) = "product/${Uri.encode(productId)}"
     fun manufacturerBrands(brandId: String) = "manufacturer/${Uri.encode(brandId)}"
@@ -219,6 +234,23 @@ fun QuickKartApp(
     val aiChatMessages by aiViewModel.chatMessages.collectAsStateWithLifecycle()
     val isAiChatSending by aiViewModel.isChatSending.collectAsStateWithLifecycle()
     var pendingAiPresetPrompt by remember { mutableStateOf<String?>(null) }
+
+    val appContext = LocalContext.current
+    val supportRepo = remember(appContext) { SupportChatRepository(appContext) }
+    val supportTickets by supportRepo.tickets.collectAsStateWithLifecycle()
+    val supportStaffRoster by supportRepo.staffRoster.collectAsStateWithLifecycle()
+    val activeSupportTicket = remember(supportTickets) {
+        supportTickets.firstOrNull { it.status != SupportTicketStatus.RESOLVED }
+    }
+    val openSupportCount = remember(supportTickets) {
+        supportTickets.count { it.status != SupportTicketStatus.RESOLVED }
+    }
+    val onlineStaffCount = remember(supportStaffRoster) {
+        supportStaffRoster.count { it.isOnline }
+    }
+    LaunchedEffect(userProfile.name) {
+        aiViewModel.syncCustomerName(userProfile.name)
+    }
 
     val cartBadgeScale = remember { Animatable(1f) }
     LaunchedEffect(cartSummary.totalCount) {
@@ -319,7 +351,7 @@ fun QuickKartApp(
     val bottomTabs = listOf(
         BottomNavTab(QuickKartRoutes.HOME, "Home", Icons.Rounded.Home, Icons.Outlined.Home),
         BottomNavTab(QuickKartRoutes.CATEGORIES, "Categories", Icons.Rounded.Category, Icons.Outlined.Category),
-        BottomNavTab(QuickKartRoutes.ORDERS, "Orders", Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong),
+        BottomNavTab(QuickKartRoutes.PRINT, "Print", Icons.Rounded.Print, Icons.Outlined.Print),
         BottomNavTab(QuickKartRoutes.CART, "Cart", Icons.Rounded.ShoppingCart, Icons.Outlined.ShoppingCart),
         BottomNavTab(QuickKartRoutes.ACCOUNT, "Account", Icons.Rounded.Person, Icons.Outlined.Person)
     )
@@ -331,7 +363,6 @@ fun QuickKartApp(
         QuickKartRoutes.CATALOG,
         QuickKartRoutes.MANUFACTURER_BRANDS,
         QuickKartRoutes.BRAND_PRODUCTS,
-        QuickKartRoutes.SUBCATEGORY_PRODUCTS,
         QuickKartRoutes.ORDERS,
         QuickKartRoutes.CART,
         QuickKartRoutes.ACCOUNT
@@ -343,7 +374,9 @@ fun QuickKartApp(
         QuickKartRoutes.ADMIN,
         QuickKartRoutes.SHOPPING_LIST_WRITE,
         QuickKartRoutes.STUDIO_3D,
-        QuickKartRoutes.AI_STUDIO
+        QuickKartRoutes.AI_STUDIO,
+        QuickKartRoutes.PRINT,
+        QuickKartRoutes.SERVICE_HUB
     ) && cartSummary.totalCount > 0
 
     val activeAddress: SavedAddress? = addresses.firstOrNull { it.isDefault } ?: addresses.firstOrNull()
@@ -390,7 +423,17 @@ fun QuickKartApp(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (showBottomBar) {
+            AnimatedVisibility(
+                visible = showBottomBar,
+                enter = slideInVertically(
+                    initialOffsetY = { it },
+                    animationSpec = tween(durationMillis = 280, easing = SlideNavEasing)
+                ) + fadeIn(animationSpec = tween(180)),
+                exit = slideOutVertically(
+                    targetOffsetY = { it },
+                    animationSpec = tween(durationMillis = 220, easing = SlideNavEasing)
+                ) + fadeOut(animationSpec = tween(150))
+            ) {
                 Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 0.8.dp)
                     NavigationBar(
@@ -462,24 +505,73 @@ fun QuickKartApp(
             .statusBarsPadding()
             .background(MaterialTheme.colorScheme.background)
 
+        val topLevelTabRoutes = remember {
+            setOf(
+                QuickKartRoutes.HOME,
+                QuickKartRoutes.CATEGORIES,
+                QuickKartRoutes.ORDERS,
+                QuickKartRoutes.CART,
+                QuickKartRoutes.ACCOUNT
+            )
+        }
+
         Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
             startDestination = QuickKartRoutes.HOME,
             enterTransition = {
-                fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
-                    slideInHorizontally(initialOffsetX = { it / 16 }, animationSpec = tween(220, easing = FastOutSlowInEasing))
+                val fromTop = initialState.destination.route in topLevelTabRoutes
+                val toTop = targetState.destination.route in topLevelTabRoutes
+                if (fromTop && toTop) {
+                    fadeIn(animationSpec = tween(180, easing = SlideNavEasing))
+                } else {
+                    slideInHorizontally(
+                        initialOffsetX = { fullWidth -> fullWidth },
+                        animationSpec = tween(durationMillis = 340, easing = SlideNavEasing)
+                    )
+                }
             },
             exitTransition = {
-                fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing))
+                val fromTop = initialState.destination.route in topLevelTabRoutes
+                val toTop = targetState.destination.route in topLevelTabRoutes
+                if (fromTop && toTop) {
+                    fadeOut(animationSpec = tween(150, easing = SlideNavEasing))
+                } else {
+                    slideOutHorizontally(
+                        targetOffsetX = { fullWidth -> -(fullWidth / 4) },
+                        animationSpec = tween(durationMillis = 340, easing = SlideNavEasing)
+                    ) + fadeOut(
+                        targetAlpha = 0.86f,
+                        animationSpec = tween(durationMillis = 340, easing = SlideNavEasing)
+                    )
+                }
             },
             popEnterTransition = {
-                fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
-                    slideInHorizontally(initialOffsetX = { -it / 16 }, animationSpec = tween(220, easing = FastOutSlowInEasing))
+                val fromTop = initialState.destination.route in topLevelTabRoutes
+                val toTop = targetState.destination.route in topLevelTabRoutes
+                if (fromTop && toTop) {
+                    fadeIn(animationSpec = tween(180, easing = SlideNavEasing))
+                } else {
+                    slideInHorizontally(
+                        initialOffsetX = { fullWidth -> -(fullWidth / 4) },
+                        animationSpec = tween(durationMillis = 320, easing = SlideNavEasing)
+                    ) + fadeIn(
+                        initialAlpha = 0.86f,
+                        animationSpec = tween(durationMillis = 320, easing = SlideNavEasing)
+                    )
+                }
             },
             popExitTransition = {
-                fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
-                    slideOutHorizontally(targetOffsetX = { it / 14 }, animationSpec = tween(180, easing = FastOutSlowInEasing))
+                val fromTop = initialState.destination.route in topLevelTabRoutes
+                val toTop = targetState.destination.route in topLevelTabRoutes
+                if (fromTop && toTop) {
+                    fadeOut(animationSpec = tween(150, easing = SlideNavEasing))
+                } else {
+                    slideOutHorizontally(
+                        targetOffsetX = { fullWidth -> fullWidth },
+                        animationSpec = tween(durationMillis = 320, easing = SlideNavEasing)
+                    )
+                }
             },
             modifier = Modifier
                 .fillMaxSize()
@@ -579,6 +671,15 @@ fun QuickKartApp(
                     collectedCashbackOfferIds = collectedCashbackOfferIds,
                     onCollectCashbackOffer = { offerId, amount ->
                         viewModel.collectCashbackOffer(offerId, amount)
+                    },
+                    onOpenServiceHub = { vertical ->
+                        if (vertical == ServiceHubVertical.PRINT) {
+                            navigateTopTab(QuickKartRoutes.PRINT)
+                        } else {
+                            navController.navigate(QuickKartRoutes.serviceHub(vertical.id)) {
+                                launchSingleTop = true
+                            }
+                        }
                     }
                 )
             }
@@ -832,6 +933,9 @@ fun QuickKartApp(
                     onAddVariantClick = { prod, vid -> viewModel.addOrIncrementCart(prod, vid) },
                     onIncrementVariantClick = { prod, vid -> viewModel.addOrIncrementCart(prod, vid) },
                     onDecrementVariantClick = { prod, vid -> viewModel.decrementCart(prod.id, vid) },
+                    totalCartCount = cartSummary.totalCount,
+                    onCartClick = { navigateTopTab(QuickKartRoutes.CART) },
+                    onAccountClick = { navigateTopTab(QuickKartRoutes.ACCOUNT) },
                     modifier = standardScreenModifier
                 )
             }
@@ -938,6 +1042,201 @@ fun QuickKartApp(
                     onBrowseGroceries = { navigateTopTab(QuickKartRoutes.HOME) },
                     openHistorySignal = openOrdersHistorySignal,
                     modifier = standardScreenModifier
+                )
+            }
+
+            val segmentCartContent: @Composable (Modifier) -> Unit = { mod ->
+                val quickAddProducts = remember(products) {
+                    products
+                        .filter { it.anyVariantInStock }
+                        .sortedWith(
+                            compareByDescending<Product> { it.id == "art_103696493" }
+                                .thenByDescending { it.isFeatured }
+                                .thenByDescending { it.defaultVariant.discountPercent }
+                        )
+                }
+                CartScreen(
+                    cartSummary = cartSummary,
+                    storeConfig = storeConfig,
+                    brands = brands,
+                    quickAddProducts = quickAddProducts,
+                    lastRemovedCartItem = lastRemovedCartItem,
+                    onIncrement = { pid, vid ->
+                        products.firstOrNull { it.id == pid }?.let { prod ->
+                            viewModel.addOrIncrementCart(prod, vid)
+                        }
+                    },
+                    onDecrement = { pid, vid -> viewModel.decrementCart(pid, vid) },
+                    onRemoveItem = { pid, vid -> viewModel.removeFromCart(pid, vid) },
+                    onUndoRemove = viewModel::undoLastCartRemoval,
+                    onDismissUndo = viewModel::dismissUndoRemoval,
+                    onQuickAddProduct = { prod -> viewModel.addOrIncrementCart(prod) },
+                    onProductClick = { prod -> navController.navigate(QuickKartRoutes.productDetail(prod.id)) },
+                    onClearCart = viewModel::clearCart,
+                    onBrowseProducts = { navigateTopTab(QuickKartRoutes.CATEGORIES) },
+                    onCheckoutClick = ::openFastCheckout,
+                    activeAddress = activeAddress,
+                    onAddressClick = { showAddressPickerSheet = true },
+                    aiDoctorState = aiCartDoctorState,
+                    onAnalyzeCartClick = { forceRefresh ->
+                        aiViewModel.analyzeCart(
+                            cartItems = cartSummary.items,
+                            itemTotal = cartSummary.itemTotal,
+                            freeDeliveryThreshold = cartSummary.freeDeliveryThreshold,
+                            etaMinutes = storeConfig.etaMinutes,
+                            products = products,
+                            brands = brands,
+                            categories = categories,
+                            forceRefresh = forceRefresh
+                        )
+                    },
+                    onAddAiProduct = { prod -> viewModel.addOrIncrementCart(prod) },
+                    onAddMoreInCategory = { shopCategory ->
+                        viewModel.selectShopCategoryFilter(shopCategory, null)
+                        navController.navigate(QuickKartRoutes.subCategoryProducts(shopCategory, null))
+                    },
+                    modifier = mod
+                )
+            }
+
+            val segmentAccountContent: @Composable (Modifier) -> Unit = { mod ->
+                val savedProducts = remember(products, savedProductIds) {
+                    products.filter { it.id in savedProductIds }
+                }
+                AccountScreen(
+                    userProfile = userProfile,
+                    addresses = addresses,
+                    onUpdateProfile = viewModel::updateProfile,
+                    onTopUpWallet = viewModel::topUpWallet,
+                    onSaveAddress = viewModel::saveAddress,
+                    onSetDefaultAddress = viewModel::setDefaultAddress,
+                    onDeleteAddress = viewModel::deleteAddress,
+                    onOpenAdminPanel = { navController.navigate(QuickKartRoutes.ADMIN) },
+                    onLogout = viewModel::logout,
+                    savedProducts = savedProducts,
+                    onOpenSavedProduct = { prod ->
+                        navController.navigate(QuickKartRoutes.productDetail(prod.id))
+                    },
+                    onRemoveSavedProduct = { prod ->
+                        viewModel.toggleSaveForLater(prod.id, prod.name)
+                    },
+                    orders = orders,
+                    onOpenOrderDetail = { orderId ->
+                        navController.navigate(QuickKartRoutes.orderDetail(orderId))
+                    },
+                    onReorderOrder = { order ->
+                        viewModel.orderAgain(order) {
+                            navigateTopTab(QuickKartRoutes.CART)
+                        }
+                    },
+                    onOpenOrderHistoryTab = {
+                        openOrdersHistorySignal++
+                        navigateTopTab(QuickKartRoutes.ORDERS)
+                    },
+                    onBrowseGroceries = { navigateTopTab(QuickKartRoutes.HOME) },
+                    isDarkTheme = isDarkTheme,
+                    onToggleDarkTheme = onToggleDarkTheme,
+                    totalProductCount = products.size,
+                    activeTicketCount = openSupportCount,
+                    onOpenConcierge = {
+                        navController.navigate(QuickKartRoutes.aiStudio("chat")) {
+                            launchSingleTop = true
+                        }
+                    },
+                    modifier = mod
+                )
+            }
+
+            composable(QuickKartRoutes.PRINT) {
+                ServiceHubShellScreen(
+                    vertical = ServiceHubVertical.PRINT,
+                    cartCount = cartSummary.totalCount,
+                    onCloseClick = { navigateTopTab(QuickKartRoutes.HOME) },
+                    cartContent = segmentCartContent,
+                    accountContent = segmentAccountContent,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            composable(
+                route = QuickKartRoutes.SERVICE_HUB,
+                arguments = listOf(navArgument("serviceId") { type = NavType.StringType })
+            ) { entry ->
+                val serviceId = entry.arguments?.getString("serviceId")
+                val vertical = ServiceHubVertical.fromId(serviceId) ?: ServiceHubVertical.B2B
+                val closeHub: () -> Unit = {
+                    if (!navController.popBackStack()) {
+                        navigateTopTab(QuickKartRoutes.HOME)
+                    }
+                }
+                ServiceHubShellScreen(
+                    vertical = vertical,
+                    cartCount = cartSummary.totalCount,
+                    onCloseClick = closeHub,
+                    cartContent = segmentCartContent,
+                    accountContent = segmentAccountContent,
+                    isDarkTheme = isDarkTheme,
+                    onToggleDarkTheme = if (vertical == ServiceHubVertical.B2B) onToggleDarkTheme else null,
+                    homeContent = if (vertical == ServiceHubVertical.B2B) {
+                        { mod ->
+                            Column(
+                                modifier = mod
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.background)
+                                    .testTag("b2b_blank_home_screen")
+                            ) {
+                                ServiceHubBrandedHeader(
+                                    vertical = vertical,
+                                    subtitle = null,
+                                    onCloseClick = closeHub,
+                                    isDarkTheme = isDarkTheme,
+                                    onToggleDarkTheme = onToggleDarkTheme
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                )
+                            }
+                        }
+                    } else null,
+                    categoriesContent = if (vertical == ServiceHubVertical.B2B) {
+                        { mod ->
+                            ShopByManufacturerScreen(
+                                brands = brands,
+                                products = products,
+                                onBackClick = closeHub,
+                                onManufacturerClick = { brand ->
+                                    navController.navigate(QuickKartRoutes.manufacturerBrands(brand.id))
+                                },
+                                onViewCompanyAllProducts = { brand ->
+                                    viewModel.selectSubBrandFilter(brand.id, null)
+                                    navController.navigate(QuickKartRoutes.brandProducts(brand.id, null))
+                                },
+                                onSubBrandClick = { brandId, subBrandName ->
+                                    viewModel.selectSubBrandFilter(brandId, subBrandName)
+                                    navController.navigate(QuickKartRoutes.brandProducts(brandId, subBrandName))
+                                },
+                                onProductClick = { prod ->
+                                    navController.navigate(QuickKartRoutes.productDetail(prod.id))
+                                },
+                                cartItems = cartItems,
+                                onAddClick = { prod, vid -> viewModel.addOrIncrementCart(prod, vid) },
+                                onIncrementClick = { prod, vid -> viewModel.addOrIncrementCart(prod, vid) },
+                                onDecrementClick = { prod, vid -> viewModel.decrementCart(prod.id, vid) },
+                                onBuyNowCheckout = ::buyNowAndCheckout,
+                                onCheckoutClick = ::openFastCheckout,
+                                serviceBrandSuffix = vertical.brandSuffix,
+                                serviceHeaderColor = vertical.softHeaderColor,
+                                serviceHeaderDarkColor = vertical.softHeaderDarkColor,
+                                serviceAccentColor = vertical.accentColor,
+                                isDarkThemeOverride = isDarkTheme,
+                                onToggleDarkTheme = onToggleDarkTheme,
+                                modifier = mod
+                            )
+                        }
+                    } else null,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
@@ -1124,6 +1423,12 @@ fun QuickKartApp(
                     isDarkTheme = isDarkTheme,
                     onToggleDarkTheme = onToggleDarkTheme,
                     totalProductCount = products.size,
+                    activeTicketCount = openSupportCount,
+                    onOpenConcierge = {
+                        navController.navigate(QuickKartRoutes.aiStudio("chat")) {
+                            launchSingleTop = true
+                        }
+                    },
                     modifier = standardScreenModifier
                 )
             }
@@ -1147,6 +1452,13 @@ fun QuickKartApp(
                     onSaveStoreConfig = viewModel::adminSaveStoreConfig,
                     onSaveDeliverySlot = viewModel::adminSaveDeliverySlot,
                     onDeleteDeliverySlot = viewModel::adminDeleteDeliverySlot,
+                    supportTickets = supportTickets,
+                    supportStaffRoster = supportStaffRoster,
+                    onToggleStaffOnline = supportRepo::toggleStaffOnline,
+                    onAddStaffMember = supportRepo::addStaffMember,
+                    onAssignSupportStaff = supportRepo::assignTicketToStaff,
+                    onSendStaffReply = supportRepo::sendStaffMessage,
+                    onResolveSupportTicket = supportRepo::resolveTicket,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -1335,7 +1647,10 @@ fun QuickKartApp(
                             cartItems = cartSummary.items,
                             products = products,
                             brands = brands,
-                            categories = categories
+                            categories = categories,
+                            orders = orders,
+                            storeConfig = storeConfig,
+                            customerName = userProfile.name
                         )
                     },
                     onClearChat = aiViewModel::clearChat,
@@ -1345,6 +1660,49 @@ fun QuickKartApp(
                     },
                     onProductClick = { prod ->
                         navController.navigate(QuickKartRoutes.productDetail(prod.id))
+                    },
+                    onMatchShoppingListText = { rawText ->
+                        val parsedLines = SmartShoppingListParser.parseLines(rawText)
+                        val brandsById = brands.associateBy { it.id }
+                        val categoriesById = categories.associateBy { it.id }
+                        val matchedItems = SmartShoppingListMatcher.matchLines(
+                            lines = parsedLines,
+                            products = products,
+                            brandsById = brandsById,
+                            categoriesById = categoriesById
+                        )
+                        val matchedProducts = matchedItems.mapNotNull { it.matchedProduct }.distinctBy { it.id }
+                        val unmatchedCount = matchedItems.count { it.matchedProduct == null }
+                        aiViewModel.addMatchedShoppingListMessage(
+                            rawListText = rawText,
+                            matchedProducts = matchedProducts,
+                            unmatchedCount = unmatchedCount
+                        )
+                    },
+                    activeTicket = activeSupportTicket ?: supportTickets.firstOrNull {
+                        it.status == SupportTicketStatus.RESOLVED && it.rating == null
+                    },
+                    onlineStaffCount = onlineStaffCount,
+                    latestOrderId = orders.firstOrNull()?.id,
+                    aiConversationSummary = aiViewModel::buildConversationSummary,
+                    onEscalateToHuman = { dept, note ->
+                        supportRepo.createOrReuseTicket(
+                            customerName = userProfile.name.ifBlank { "Customer" },
+                            orderId = orders.firstOrNull()?.id,
+                            department = dept,
+                            aiSummary = aiViewModel.buildConversationSummary(),
+                            initialCustomerNote = note
+                        )
+                    },
+                    onSendLiveSupportMessage = { ticketId, text ->
+                        supportRepo.sendCustomerMessage(
+                            ticketId = ticketId,
+                            customerName = userProfile.name.ifBlank { "Customer" },
+                            text = text
+                        )
+                    },
+                    onRateResolvedTicket = { ticketId, stars, feedback ->
+                        supportRepo.rateTicket(ticketId, stars, feedback)
                     },
                     onBack = {
                         pendingAiPresetPrompt = null
@@ -1396,6 +1754,8 @@ fun QuickKartApp(
             currentFilter = filterState,
             brands = brands,
             packSizes = availablePackSizes,
+            categories = categories,
+            products = products,
             onApply = { updated ->
                 viewModel.applyFilterState(updated)
                 showFilterSheet = false

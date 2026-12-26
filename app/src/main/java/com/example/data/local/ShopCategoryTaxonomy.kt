@@ -230,6 +230,18 @@ object ShopCategoryTaxonomy {
             )
         ),
         ShopCategoryGroup(
+            id = "shop_pantry",
+            title = "Pantry",
+            iconKey = "pantry",
+            allOptionLabel = "All Pantry Essentials",
+            subcategories = listOf(
+                "Tea, Coffee & Creamers",
+                "Biscuits & Cookies",
+                "Sugar & Spreads",
+                "Paper Cups & Tissues"
+            )
+        ),
+        ShopCategoryGroup(
             id = "shop_ayurveda_wellness",
             title = "Ayurveda, Health & Wellness",
             iconKey = "ayurveda_wellness",
@@ -251,6 +263,7 @@ object ShopCategoryTaxonomy {
         "shop_stationery_toys_gifts" to listOf("stationary", "stationery", "toys", "gifts", "school", "pens"),
         "shop_paper_disposables" to listOf("paper goods", "disposable", "disposables", "tissues", "napkins", "plates", "foil"),
         "shop_industrial_catering" to listOf("industrial", "catering", "cattering", "horeca", "bulk", "commercial"),
+        "shop_pantry" to listOf("pantry", "paintery", "paintry", "office pantry", "kitchen pantry", "tea", "coffee", "biscuit", "sugar"),
         "shop_ayurveda_wellness" to listOf("ayurveda", "ayurvedic", "health", "wellness", "chyawanprash", "herbal", "immunity")
     )
 

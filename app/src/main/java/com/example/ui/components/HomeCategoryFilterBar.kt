@@ -262,6 +262,15 @@ object HomeCategoryFilters {
             iconRes = R.drawable.img_cat_industrial_catering
         ),
         HomeCategoryFilterOption(
+            id = "shop_pantry",
+            chipLabel = "Pantry",
+            sectionTitle = "Pantry Essentials",
+            icon = Icons.Rounded.LocalCafe,
+            accentColor = Color(0xFFB45309),
+            shopCategoryTitle = "Pantry",
+            iconRes = R.drawable.img_cat_pantry
+        ),
+        HomeCategoryFilterOption(
             id = "shop_ayurveda_wellness",
             chipLabel = "Ayurveda",
             sectionTitle = "Ayurveda, Health & Wellness",
@@ -283,6 +292,10 @@ object HomeCategoryFilters {
         if (filterId == HOME_FILTER_ALL_ID) return products
         val option = defaultOptions.firstOrNull { it.id == filterId }
         val targetShopTitle = option?.shopCategoryTitle
+
+        if (filterId == "shop_pantry") {
+            return products.filter { p -> matchesFallbackHeuristic(p, filterId) }
+        }
 
         if (targetShopTitle != null) {
             return products.filter { p ->
@@ -388,6 +401,14 @@ object HomeCategoryFilters {
                     "catering" in lowerShop ||
                     listOf("5 kg", "5kg", "10 kg", "10kg", "15 l", "15l", "5 l", "5l", "bulk", "horeca")
                         .any { it in lowerName || p.variants.any { v -> v.label.lowercase().contains(it) } }
+
+            "shop_pantry" ->
+                "pantry" in lowerShop ||
+                    listOf(
+                        "tea", "coffee", "sugar", "biscuit", "cookie", "rusk", "creamer",
+                        "milk powder", "whitener", "jam", "honey", "soup", "noodle",
+                        "paper cup", "tissue", "napkin", "ketchup", "sauce", "namkeen", "chips"
+                    ).any { it in lowerName || it in lowerSub }
 
             "shop_ayurveda_wellness" ->
                 "ayurveda" in lowerShop ||

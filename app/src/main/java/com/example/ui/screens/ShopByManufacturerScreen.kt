@@ -77,10 +77,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -97,6 +100,7 @@ import com.example.ui.components.BrandCustomEmblemFallback
 import com.example.ui.components.BrandVisualIcon
 import com.example.ui.components.CrispInternetLogoImage
 import com.example.ui.components.ProductVisual
+import com.example.ui.components.ServiceThemeModeChip
 import com.example.ui.components.SubBrandVisualCard
 import com.example.ui.components.resolveSubBrandLogoUrl
 import com.example.ui.theme.QuickGreen
@@ -149,7 +153,13 @@ fun ShopByManufacturerScreen(
     onDecrementClick: (Product, String) -> Unit = { _, _ -> },
     onBuyNowCheckout: (Product, String) -> Unit = { _, _ -> },
     onCheckoutClick: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    serviceBrandSuffix: String? = null,
+    serviceHeaderColor: Color? = null,
+    serviceHeaderDarkColor: Color? = null,
+    serviceAccentColor: Color? = null,
+    isDarkThemeOverride: Boolean? = null,
+    onToggleDarkTheme: ((Boolean) -> Unit)? = null
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var displayMode by rememberSaveable(
@@ -307,16 +317,35 @@ fun ShopByManufacturerScreen(
         }
     }
 
+    val isDarkTheme = isDarkThemeOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val isServiceShell = !serviceBrandSuffix.isNullOrBlank()
+    val headerBgColor = if (isServiceShell) {
+        if (isDarkTheme) (serviceHeaderDarkColor ?: Color(0xFF172554))
+        else (serviceHeaderColor ?: Color(0xFFDBEAFE))
+    } else {
+        QuickGreen
+    }
+    val headerTitleColor = if (isServiceShell) {
+        if (isDarkTheme) Color.White else Color(0xFF0F172A)
+    } else {
+        Color.White
+    }
+    val headerAccent = if (isServiceShell) {
+        if (isDarkTheme) Color(0xFF93C5FD) else (serviceAccentColor ?: Color(0xFF1D4ED8))
+    } else {
+        Color.White
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
+            .background(if (isDarkTheme) MaterialTheme.colorScheme.background else Color(0xFFF8FAFC))
     ) {
-        // Sticky Green Header with integrated Parent Company / Owned Brand / Product Search Bar
+        // Sticky Header (Amazon-style branded sub-store header for B2B, or standard Green header)
         Surface(
-            color = QuickGreen,
-            contentColor = Color.White,
-            shadowElevation = 4.dp
+            color = headerBgColor,
+            contentColor = headerTitleColor,
+            shadowElevation = if (isServiceShell) 1.dp else 4.dp
         ) {
             Column(
                 modifier = Modifier
@@ -324,36 +353,103 @@ fun ShopByManufacturerScreen(
                     .statusBarsPadding()
                     .padding(bottom = 12.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = onBackClick,
-                        modifier = Modifier.testTag("shop_by_manufacturer_back")
+                if (isServiceShell) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .padding(horizontal = 6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White
-                        )
+                        if (onToggleDarkTheme != null) {
+                            ServiceThemeModeChip(
+                                isDarkTheme = isDarkTheme,
+                                accentColor = headerAccent,
+                                onToggleDarkTheme = onToggleDarkTheme,
+                                testTag = "b2b_theme_mode_toggle",
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .padding(start = 4.dp)
+                            )
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(horizontal = if (onToggleDarkTheme != null) 80.dp else 48.dp)
+                        ) {
+                            Text(
+                                text = buildAnnotatedString {
+                                    withStyle(
+                                        SpanStyle(
+                                            color = headerTitleColor,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    ) { append("metl ") }
+                                    withStyle(
+                                        SpanStyle(
+                                            color = headerAccent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    ) { append(serviceBrandSuffix.orEmpty()) }
+                                },
+                                fontSize = 21.sp,
+                                letterSpacing = (-0.4).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Shop by Manufacturer • ${brands.size} Companies • ${products.size} SKUs",
+                                fontSize = 10.5.sp,
+                                color = headerTitleColor.copy(alpha = 0.72f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = onBackClick,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .testTag("shop_by_manufacturer_close")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close ${serviceBrandSuffix.orEmpty()}",
+                                tint = headerTitleColor
+                            )
+                        }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Shop by Manufacturer",
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "${brands.size} Parent Companies • ${allSubBrandSummaries.size} Owned Brands • ${products.size} SKUs",
-                            fontSize = 11.5.sp,
-                            color = Color.White.copy(alpha = 0.9f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = onBackClick,
+                            modifier = Modifier.testTag("shop_by_manufacturer_back")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                tint = Color.White
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Shop by Manufacturer",
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "${brands.size} Parent Companies • ${allSubBrandSummaries.size} Owned Brands • ${products.size} SKUs",
+                                fontSize = 11.5.sp,
+                                color = Color.White.copy(alpha = 0.9f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 

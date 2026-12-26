@@ -1,17 +1,26 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +47,7 @@ import com.example.model.CartItem
 import com.example.model.Product
 import com.example.ui.components.HomeCategoryFilterOption
 import com.example.ui.components.HomeCategorySplitBrowser
+import com.example.ui.components.edgeSwipeBack
 import com.example.ui.theme.QuickGreen
 import com.example.ui.theme.QuickSlate
 
@@ -64,7 +74,10 @@ fun ShopCategorySplitScreen(
     modifier: Modifier = Modifier,
     onAddVariantClick: ((Product, String) -> Unit)? = null,
     onIncrementVariantClick: ((Product, String) -> Unit)? = null,
-    onDecrementVariantClick: ((Product, String) -> Unit)? = null
+    onDecrementVariantClick: ((Product, String) -> Unit)? = null,
+    totalCartCount: Int = 0,
+    onCartClick: (() -> Unit)? = null,
+    onAccountClick: (() -> Unit)? = null
 ) {
     var showSearchField by rememberSaveable(option.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(option.id) { mutableStateOf("") }
@@ -81,6 +94,8 @@ fun ShopCategorySplitScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding()
+            .edgeSwipeBack(onBack = onBackClick)
             .testTag("shop_category_split_screen")
     ) {
         Surface(
@@ -132,6 +147,63 @@ fun ShopCategorySplitScreen(
                             contentDescription = "Search in ${option.sectionTitle}",
                             tint = Color.White
                         )
+                    }
+                    if (onCartClick != null) {
+                        IconButton(
+                            onClick = onCartClick,
+                            modifier = Modifier.testTag("shop_category_split_cart_button")
+                        ) {
+                            if (totalCartCount > 0) {
+                                BadgedBox(
+                                    badge = {
+                                        Badge(
+                                            containerColor = Color.White,
+                                            contentColor = QuickGreen
+                                        ) {
+                                            Text(
+                                                text = if (totalCartCount > 99) "99+" else "$totalCartCount",
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 9.sp
+                                            )
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ShoppingCart,
+                                        contentDescription = "Cart ($totalCartCount items)",
+                                        tint = Color.White
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.ShoppingCart,
+                                    contentDescription = "Cart",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                    }
+                    if (onAccountClick != null) {
+                        IconButton(
+                            onClick = onAccountClick,
+                            modifier = Modifier.testTag("shop_category_split_account_button")
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Person,
+                                        contentDescription = "Account",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

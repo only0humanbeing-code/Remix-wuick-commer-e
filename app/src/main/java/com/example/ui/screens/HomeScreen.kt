@@ -130,9 +130,7 @@ import com.example.model.OrderRecord
 import com.example.model.Product
 import com.example.model.SavedAddress
 import com.example.model.StoreConfig
-import com.example.ui.components.ActiveOrderTrackingBanner
 import com.example.ui.components.BrandVisualIcon
-import com.example.ui.components.BrandsYouLoveRow
 import com.example.ui.components.FeaturedManufacturerSpotlightOrder
 import com.example.ui.components.HOME_FILTER_ALL_ID
 import com.example.ui.components.ManufacturerConfettiMedallionCard
@@ -144,11 +142,7 @@ import com.example.ui.components.HomeCrossCategorySearchEngine
 import com.example.ui.components.HomeFilteredCategoryHeader
 import com.example.ui.components.HomeFilteredEmptyCard
 import com.example.ui.components.HomeFilteredSubCategoryRow
-import com.example.ui.components.HomeMainCategoryGroupBlock
 import com.example.ui.components.HomeQrBarcodeScannerDialog
-import com.example.ui.components.HomeShopByCategoryCatalog
-import com.example.ui.components.HomeShopByCategoryEmptyCard
-import com.example.ui.components.HomeShopByCategoryHeader
 import com.example.ui.components.HomeSmartShoppingListSheet
 import com.example.ui.components.HomeStickySearchBar
 import com.example.ui.components.HomeStickySearchCategoryFacets
@@ -164,8 +158,9 @@ import com.example.ui.components.QrBarcodeProductMatcher
 import com.example.ui.components.QuickKartLogoBadge
 import com.example.ui.components.CartOffersCashbackModal
 import com.example.ui.components.HomeAiCommandCard
-import com.example.ui.components.HomeCashbackOffersCard
+import com.example.ui.components.HomeServiceSwitcherBar
 import com.example.ui.components.ScrollToTopFab
+import com.example.ui.components.ServiceHubVertical
 import com.example.ui.components.activeDeliveryOrders
 import com.example.ui.components.rememberGroceryVoiceSearchController
 import com.example.ui.theme.QuickAmber
@@ -236,7 +231,8 @@ fun HomeScreen(
     onSaveClick: ((Product) -> Unit)? = null,
     cartSubtotal: Double = 0.0,
     collectedCashbackOfferIds: Set<String> = emptySet(),
-    onCollectCashbackOffer: (offerId: String, amount: Int) -> Unit = { _, _ -> }
+    onCollectCashbackOffer: (offerId: String, amount: Int) -> Unit = { _, _ -> },
+    onOpenServiceHub: (ServiceHubVertical) -> Unit = {}
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
@@ -258,7 +254,6 @@ fun HomeScreen(
             restore = { it }
         )
     ) { mutableStateOf(listOf<String>()) }
-    var categoryQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategoryFilterId by rememberSaveable { mutableStateOf(HOME_FILTER_ALL_ID) }
 
     val recordRecentSearch: (String) -> Unit = { rawTerm ->
@@ -302,10 +297,6 @@ fun HomeScreen(
     }
     val brandById = remember(brands) { brands.associateBy { it.id } }
     val categoryById = remember(categories) { categories.associateBy { it.id } }
-    val activeOrders = remember(orders) { activeDeliveryOrders(orders) }
-    val visibleShopCategoryGroups = remember(categoryQuery) {
-        HomeShopByCategoryCatalog.buildVisibleGroups(categoryQuery)
-    }
 
     val isSearchingProducts = homeSearchQuery.isNotBlank()
     val isSearchActive = isSearchFocused || isSearchingProducts || voiceSearchController.isListening
@@ -379,33 +370,6 @@ fun HomeScreen(
     val showScrollToTop by remember {
         derivedStateOf { listState.firstVisibleItemIndex >= 2 }
     }
-
-    val banners = listOf(
-        HeroBannerData(
-            title = "Farm Fresh Harvest",
-            subtitle = "Fresh daily staples & groceries at genuine MRP",
-            badge = "10 MIN EXPRESS",
-            ctaText = "SHOP NOW",
-            imageRes = R.drawable.img_banner_fresh,
-            categoryId = "cat_veg"
-        ),
-        HeroBannerData(
-            title = "Morning Dairy & Bread",
-            subtitle = "Chilled Amul milk, butter, paneer & hot wheat bread",
-            badge = "FRESH DAILY",
-            ctaText = "TRY NOW",
-            imageRes = R.drawable.img_banner_dairy,
-            categoryId = "cat_dairy"
-        ),
-        HeroBannerData(
-            title = "Chai & Crunch Time",
-            subtitle = "Assam tea, Haldiram's bhujia & roasted makhana",
-            badge = "SNACK TIME",
-            ctaText = "EXPLORE",
-            imageRes = R.drawable.img_banner_snacks,
-            categoryId = "cat_snacks"
-        )
-    )
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -699,64 +663,13 @@ fun HomeScreen(
                         enter = expandVertically(tween(200)) + fadeIn(tween(180)),
                         exit = shrinkVertically(tween(180)) + fadeOut(tween(120))
                     ) {
-                        Column {
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                IconButton(
-                                    onClick = { drawerScope.launch { drawerState.open() } },
-                                    modifier = Modifier
-                                        .align(Alignment.CenterStart)
-                                        .testTag("home_menu_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Menu,
-                                        contentDescription = "Open Navigation Menu",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(26.dp)
-                                    )
-                                }
-
-                                QuickKartLogoBadge(
-                                    compact = true,
-                                    lightOnGreen = true,
-                                    modifier = Modifier.align(Alignment.Center)
-                                )
-
-                                Row(
-                                    modifier = Modifier.align(Alignment.CenterEnd),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    IconButton(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onToggleDarkTheme(!isDarkTheme)
-                                        },
-                                        modifier = Modifier.testTag("home_dark_mode_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                            contentDescription = if (isDarkTheme) "Switch to Light Mode" else "Switch to Dark Mode",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = onAccountClick,
-                                        modifier = Modifier.testTag("home_account_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.AccountCircle,
-                                            contentDescription = "Account Profile",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(26.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                        }
+                        HomeServiceSwitcherBar(
+                            onOpenServiceHub = onOpenServiceHub,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
-                    // Delivery ETA + Address Row (collapses while actively typing in sticky search to maximize result space)
+                    // Delivery ETA + Address Row integrated with Menu, Dark Mode & Account controls
                     AnimatedVisibility(
                         visible = !isSearchActive,
                         enter = expandVertically(tween(180)) + fadeIn(tween(150)),
@@ -766,60 +679,97 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(onClick = onAddressClick)
-                                    .padding(vertical = 3.dp)
-                                    .testTag("home_address_selector"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.LocalShipping,
-                                            contentDescription = "Delivery ETA",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = "Get it in ${storeConfig.etaMinutes} mins",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White
-                                        )
-                                    }
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = activeAddress?.let {
-                                            "${it.label} - ${it.houseFlat}, ${it.streetArea}, ${it.city}"
-                                        } ?: "Select Delivery Address",
-                                        fontSize = 12.sp,
-                                        color = Color.White.copy(alpha = 0.92f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                IconButton(
+                                    onClick = { drawerScope.launch { drawerState.open() } },
+                                    modifier = Modifier.testTag("home_menu_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Menu,
+                                        contentDescription = "Open Navigation Menu",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(25.dp)
                                     )
                                 }
 
-                                Spacer(Modifier.width(10.dp))
-
-                                Surface(
-                                    color = QuickGreenDark.copy(alpha = 0.72f),
-                                    shape = CircleShape,
-                                    modifier = Modifier.size(28.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(onClick = onAddressClick)
+                                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                                        .testTag("home_address_selector"),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                            contentDescription = "Change Address",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.LocalShipping,
+                                                contentDescription = "Delivery ETA",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                text = "Get it in ${storeConfig.etaMinutes} mins",
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(Modifier.width(2.dp))
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                contentDescription = "Change Address",
+                                                tint = Color.White.copy(alpha = 0.9f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Spacer(Modifier.height(1.dp))
+                                        Text(
+                                            text = activeAddress?.let {
+                                                "${it.label} - ${it.houseFlat}, ${it.streetArea}, ${it.city}"
+                                            } ?: "Select Delivery Address",
+                                            fontSize = 11.5.sp,
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
+
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggleDarkTheme(!isDarkTheme)
+                                    },
+                                    modifier = Modifier.testTag("home_dark_mode_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                        contentDescription = if (isDarkTheme) "Switch to Light Mode" else "Switch to Dark Mode",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = onAccountClick,
+                                    modifier = Modifier.testTag("home_account_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.AccountCircle,
+                                        contentDescription = "Account Profile",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(25.dp)
+                                    )
+                                }
                             }
 
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(6.dp))
                         }
                     }
 
@@ -1266,17 +1216,6 @@ fun HomeScreen(
                     }
                 }
             } else {
-            // Real-Time Active Delivery Tracker Banner (visible whenever an active delivery is in progress)
-            if (activeOrders.isNotEmpty()) {
-                item(key = "home_active_order_tracker") {
-                    ActiveOrderTrackingBanner(
-                        order = activeOrders.first(),
-                        activeOrderCount = activeOrders.size,
-                        onTrackClick = { onTrackOrderClick(activeOrders.first()) },
-                        modifier = Modifier.padding(horizontal = 14.dp)
-                    )
-                }
-            }
 
             // Metl AI Kitchen Command Card (Chef Kits, Snap Fridge, Concierge, Party Plan)
             item(key = "home_ai_command_card") {
@@ -1284,204 +1223,6 @@ fun HomeScreen(
                     onOpenAiStudio = onOpenAiStudio,
                     modifier = Modifier.padding(horizontal = 14.dp)
                 )
-            }
-
-            // Full-Width Sharp Hero Banner Pager + Indicator Dots
-            item {
-                val pagerState = rememberPagerState(pageCount = { banners.size })
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HorizontalPager(
-                        state = pagerState,
-                        contentPadding = PaddingValues(horizontal = 14.dp),
-                        pageSpacing = 12.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { pageIndex ->
-                        val banner = banners[pageIndex]
-                        val targetCat = categories.firstOrNull { it.id == banner.categoryId }
-
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(174.dp)
-                                .clickable {
-                                    if (targetCat != null) onCategoryClick(targetCat) else onViewAllProducts()
-                                }
-                                .testTag("hero_banner_${banner.categoryId}"),
-                            shape = RoundedCornerShape(14.dp),
-                            shadowElevation = 2.dp
-                        ) {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                Image(
-                                    painter = painterResource(id = banner.imageRes),
-                                    contentDescription = banner.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.matchParentSize()
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                colors = listOf(
-                                                    Color(0xCC0F172A),
-                                                    Color(0x660F172A),
-                                                    Color.Transparent
-                                                )
-                                            )
-                                        )
-                                )
-                                Column(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterStart)
-                                        .padding(16.dp)
-                                        .width(210.dp)
-                                ) {
-                                    Surface(
-                                        color = QuickAmber,
-                                        shape = RoundedCornerShape(5.dp)
-                                    ) {
-                                        Text(
-                                            text = banner.badge,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFF111827),
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = banner.title,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        text = banner.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color.White.copy(alpha = 0.92f),
-                                        maxLines = 2
-                                    )
-                                    Spacer(Modifier.height(10.dp))
-                                    Surface(
-                                        color = Color(0xFFDC2626),
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
-                                        Text(
-                                            text = banner.ctaText,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        banners.forEachIndexed { idx, _ ->
-                            val isSelected = idx == pagerState.currentPage
-                            val pillWidth by animateDpAsState(
-                                targetValue = if (isSelected) 16.dp else 6.dp,
-                                animationSpec = tween(220),
-                                label = "banner_indicator_width"
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .padding(horizontal = 3.dp)
-                                    .height(5.dp)
-                                    .width(pillWidth)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isSelected) MaterialTheme.colorScheme.onBackground
-                                        else MaterialTheme.colorScheme.outline
-                                    )
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Cart Offers & Cashback Bar (Free delivery + ₹100 / ₹200 / ₹300 Collect offers)
-            item(key = "home_cashback_offers_strip") {
-                HomeCashbackOffersCard(
-                    cartSubtotal = cartSubtotal,
-                    freeDeliveryThreshold = storeConfig.freeDeliveryThreshold,
-                    baseDeliveryFee = storeConfig.baseDeliveryFee,
-                    collectedOfferIds = collectedCashbackOfferIds,
-                    onOpenOffersClick = { showCashbackOffersSheet = true },
-                    modifier = Modifier.padding(horizontal = 14.dp)
-                )
-            }
-
-            // Extra B2B/Quick-Commerce Highlight Strip (Credit Cards, Instant UPI & High Margin Savings)
-            item {
-                Surface(
-                    onClick = onViewAllProducts,
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shadowElevation = 1.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp)
-                        .testTag("home_promo_strip")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Wholesale Margins + UPI & Cards",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = "Up to 26% retailer margin across top FMCG packs • Fast ${storeConfig.etaMinutes}-min dispatch",
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Surface(
-                            color = Color(0xFF1E3A8A),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.size(46.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CreditCard,
-                                    contentDescription = "Digital payments accepted",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.Bolt,
-                                    contentDescription = null,
-                                    tint = QuickAmber,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(4.dp)
-                                        .size(13.dp)
-                                )
-                            }
-                        }
-                    }
-                }
             }
 
             // "Based on your Past Orders" Horizontal Category Tab Bar + 2-Row Right-to-Left Product Shelf (above Shop by category)
@@ -1498,45 +1239,6 @@ fun HomeScreen(
                         onDecrementClick = onDecrementClick,
                         onAddBatchToCart = onAddBatchToCart,
                         onExploreSubCategory = onShopCategoryClick
-                    )
-                }
-            }
-
-            // BRANDS You Love row (Shop by Manufacturer removed from Home page only)
-            item(key = "home_brands_you_love") {
-                Box(modifier = Modifier.padding(horizontal = 14.dp)) {
-                    BrandsYouLoveRow(
-                        onSubBrandDirectClick = onSubBrandDirectClick
-                    )
-                }
-            }
-
-            // Shop by category: All 16 Main Categories with Sub-Category Icon Grids (Blinkit-style)
-            item(key = "home_shop_by_category_header") {
-                HomeShopByCategoryHeader(
-                    categoryQuery = categoryQuery,
-                    onCategoryQueryChange = { categoryQuery = it },
-                    onSeeAllCategoriesClick = onSeeAllCategoriesClick,
-                    onShopCategoryClick = onShopCategoryClick,
-                    onSearchProductQuery = onSearchProductQuery
-                )
-            }
-
-            if (visibleShopCategoryGroups.isEmpty()) {
-                item(key = "home_shop_by_category_empty") {
-                    HomeShopByCategoryEmptyCard(
-                        query = categoryQuery.trim(),
-                        onSeeAllCategoriesClick = onSeeAllCategoriesClick
-                    )
-                }
-            } else {
-                items(
-                    items = visibleShopCategoryGroups,
-                    key = { "home_cat_group_${it.group.id}" }
-                ) { groupEntry ->
-                    HomeMainCategoryGroupBlock(
-                        entry = groupEntry,
-                        onShopCategoryClick = onShopCategoryClick
                     )
                 }
             }

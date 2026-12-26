@@ -161,5 +161,98 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    function isValidSupportDepartment(dept) {
+      return dept in ['ORDER_DELIVERY', 'PAYMENT_REFUND', 'COMPLAINT', 'GENERAL'];
+    }
+
+    function isValidSupportStatus(status) {
+      return status in ['WAITING_STAFF', 'CONNECTED', 'RESOLVED'];
+    }
+
+    function isValidSupportTicket(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.customerName is string &&
+             data.customerName.size() >= 1 &&
+             data.customerName.size() <= 80 &&
+             data.department is string &&
+             isValidSupportDepartment(data.department) &&
+             data.status is string &&
+             isValidSupportStatus(data.status) &&
+             data.aiSummary is string &&
+             data.aiSummary.size() <= 600 &&
+             data.createdAtMillis is int &&
+             data.createdAtMillis >= 0 &&
+             data.updatedAtMillis is int &&
+             data.updatedAtMillis >= 0 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time &&
+             (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 64)) &&
+             (!('assignedStaffName' in data) || (data.assignedStaffName is string && data.assignedStaffName.size() <= 80)) &&
+             (!('rating' in data) || (data.rating is int && data.rating >= 1 && data.rating <= 5)) &&
+             (!('ratingFeedback' in data) || (data.ratingFeedback is string && data.ratingFeedback.size() <= 300));
+    }
+
+    match /users/{userId}/support_tickets/{ticketId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(ticketId);
+      allow list: if isOwner(userId) && isValidId(userId);
+      allow create, update: if isOwner(userId) &&
+                               isValidId(userId) &&
+                               isValidId(ticketId) &&
+                               incoming().keys().hasAll([
+                                 'userId',
+                                 'customerName',
+                                 'department',
+                                 'status',
+                                 'aiSummary',
+                                 'createdAtMillis',
+                                 'updatedAtMillis',
+                                 'createdAt',
+                                 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'userId',
+                                 'customerName',
+                                 'department',
+                                 'status',
+                                 'aiSummary',
+                                 'orderId',
+                                 'assignedStaffName',
+                                 'rating',
+                                 'ratingFeedback',
+                                 'createdAtMillis',
+                                 'updatedAtMillis',
+                                 'createdAt',
+                                 'updatedAt'
+                               ]) &&
+                               isValidSupportTicket(incoming(), userId);
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get, list: if isOwner(userId) && isValidId(userId) && isValidId(ticketId);
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(ticketId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll(['senderType', 'senderName', 'text', 'timestampMillis', 'createdAt']) &&
+                         incoming().keys().hasOnly(['senderType', 'senderName', 'text', 'timestampMillis', 'createdAt']) &&
+                         incoming().senderType in ['customer', 'staff', 'system'] &&
+                         incoming().senderName is string &&
+                         incoming().senderName.size() >= 1 &&
+                         incoming().senderName.size() <= 80 &&
+                         incoming().text is string &&
+                         incoming().text.size() >= 1 &&
+                         incoming().text.size() <= 1000 &&
+                         incoming().timestampMillis is int &&
+                         incoming().timestampMillis >= 0 &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time;
+        allow update, delete: if false;
+      }
+    }
   }
 }

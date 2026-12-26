@@ -46,8 +46,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,7 +65,11 @@ import com.example.model.Product
 import com.example.model.ProductFilterState
 import com.example.ui.components.GroceryCategoryIconMedallion
 import com.example.ui.components.ProductCard
+import com.example.ui.components.ProductCompactThreeColCard
 import com.example.ui.components.ProductListCategoryIconStrip
+import com.example.ui.components.ProductSingleRowCard
+import com.example.ui.components.ProductViewMode
+import com.example.ui.components.ProductViewModeToggleButton
 import com.example.ui.components.ScrollToTopFab
 import com.example.ui.theme.QuickGreen
 import com.example.ui.theme.QuickGreenContainer
@@ -99,6 +106,10 @@ fun ProductListScreen(
 ) {
     val gridState = rememberLazyGridState()
     val coroutineScope = rememberCoroutineScope()
+    var viewModeName by rememberSaveable { mutableStateOf(ProductViewMode.DOUBLE.name) }
+    val activeViewMode = remember(viewModeName) {
+        ProductViewMode.entries.firstOrNull { it.name == viewModeName } ?: ProductViewMode.DOUBLE
+    }
     val showScrollToTop by remember {
         derivedStateOf { gridState.firstVisibleItemIndex >= 4 }
     }
@@ -191,6 +202,13 @@ fun ProductListScreen(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("catalog_search_input")
+                    )
+
+                    ProductViewModeToggleButton(
+                        currentMode = activeViewMode,
+                        onModeChange = { next -> viewModeName = next.name },
+                        boxHeight = 54.dp,
+                        tag = "catalog_view_mode_toggle"
                     )
 
                     Surface(
@@ -359,27 +377,51 @@ fun ProductListScreen(
             ) {
                 LazyVerticalGrid(
                     state = gridState,
-                    columns = GridCells.Adaptive(minSize = 166.dp),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 92.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    columns = GridCells.Fixed(activeViewMode.columns),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 92.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (activeViewMode == ProductViewMode.TRIPLE) 8.dp else 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (activeViewMode == ProductViewMode.TRIPLE) 14.dp else 10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(filteredProducts, key = { it.id }) { product ->
                         val productBrand = brandsById[product.brandId]
-                        ProductCard(
-                            product = product,
-                            quantityInCart = qtyFor(product),
-                            isNotified = product.id in notifyProductIds,
-                            onProductClick = { onProductClick(product) },
-                            onAddClick = { onAddClick(product) },
-                            onIncrementClick = { onIncrementClick(product) },
-                            onDecrementClick = { onDecrementClick(product) },
-                            onNotifyClick = { onNotifyClick(product) },
-                            brand = productBrand,
-                            isSaved = product.id in savedProductIds,
-                            onSaveClick = onSaveClick?.let { cb -> { cb(product) } }
-                        )
+                        when (activeViewMode) {
+                            ProductViewMode.SINGLE -> ProductSingleRowCard(
+                                product = product,
+                                brand = productBrand,
+                                qtyForVariant = { vid -> cartQtyMap["${product.id}_$vid"] ?: 0 },
+                                onProductClick = { onProductClick(product) },
+                                onAddClick = { onAddClick(product) },
+                                onIncrementClick = { onIncrementClick(product) },
+                                onDecrementClick = { onDecrementClick(product) },
+                                isSaved = product.id in savedProductIds,
+                                onSaveClick = onSaveClick?.let { cb -> { cb(product) } },
+                                isNotified = product.id in notifyProductIds,
+                                onNotifyClick = { onNotifyClick(product) }
+                            )
+                            ProductViewMode.DOUBLE -> ProductCard(
+                                product = product,
+                                quantityInCart = qtyFor(product),
+                                isNotified = product.id in notifyProductIds,
+                                onProductClick = { onProductClick(product) },
+                                onAddClick = { onAddClick(product) },
+                                onIncrementClick = { onIncrementClick(product) },
+                                onDecrementClick = { onDecrementClick(product) },
+                                onNotifyClick = { onNotifyClick(product) },
+                                brand = productBrand,
+                                isSaved = product.id in savedProductIds,
+                                onSaveClick = onSaveClick?.let { cb -> { cb(product) } }
+                            )
+                            ProductViewMode.TRIPLE -> ProductCompactThreeColCard(
+                                product = product,
+                                brand = productBrand,
+                                qtyForVariant = { vid -> cartQtyMap["${product.id}_$vid"] ?: 0 },
+                                onProductClick = { onProductClick(product) },
+                                onAddClick = { onAddClick(product) },
+                                onIncrementClick = { onIncrementClick(product) },
+                                onDecrementClick = { onDecrementClick(product) }
+                            )
+                        }
                     }
                 }
                 ScrollToTopFab(

@@ -71,6 +71,10 @@ import com.example.model.OrderStatus
 import com.example.model.Product
 import com.example.model.ProductVariant
 import com.example.model.StoreConfig
+import com.example.model.SupportDepartment
+import com.example.model.SupportStaffMember
+import com.example.model.SupportTicket
+import com.example.model.SupportTicketStatus
 import com.example.ui.components.BrandVisualIcon
 import com.example.ui.components.ProductVisual
 import com.example.ui.components.resolveSubBrandLogoUrl
@@ -132,10 +136,27 @@ fun AdminScreen(
     onSaveStoreConfig: (StoreConfig) -> Unit,
     onSaveDeliverySlot: (DeliverySlot) -> Unit,
     onDeleteDeliverySlot: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    supportTickets: List<SupportTicket> = emptyList(),
+    supportStaffRoster: List<SupportStaffMember> = emptyList(),
+    onToggleStaffOnline: (String) -> Unit = {},
+    onAddStaffMember: (name: String, department: SupportDepartment, roleLabel: String) -> Unit = { _, _, _ -> },
+    onAssignSupportStaff: (ticketId: String, staff: SupportStaffMember) -> Unit = { _, _ -> },
+    onSendStaffReply: (ticketId: String, staffName: String, text: String) -> Unit = { _, _, _ -> },
+    onResolveSupportTicket: (ticketId: String, resolverName: String) -> Unit = { _, _ -> }
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Products (${products.size})", "Categories (${categories.size})", "Brands (${brands.size})", "Orders (${orders.size})", "Delivery & Slots")
+    val openSupportCount = remember(supportTickets) {
+        supportTickets.count { it.status != SupportTicketStatus.RESOLVED }
+    }
+    val tabs = listOf(
+        "Products (${products.size})",
+        "Categories (${categories.size})",
+        "Brands (${brands.size})",
+        "Orders (${orders.size})",
+        "Delivery & Slots",
+        "Support ($openSupportCount)"
+    )
 
     var editingProduct by remember { mutableStateOf<Product?>(null) }
     var showCreateProduct by remember { mutableStateOf(false) }
@@ -271,6 +292,16 @@ fun AdminScreen(
                 onSaveStoreConfig = onSaveStoreConfig,
                 onToggleSlot = { slot -> onSaveDeliverySlot(slot.copy(isEnabled = !slot.isEnabled)) },
                 onRequestDeleteSlot = { pendingDeleteSlot = it },
+                modifier = Modifier.padding(innerPadding)
+            )
+            5 -> AdminSupportChatsTab(
+                tickets = supportTickets,
+                staffRoster = supportStaffRoster,
+                onToggleStaffOnline = onToggleStaffOnline,
+                onAddStaffMember = onAddStaffMember,
+                onAssignStaff = onAssignSupportStaff,
+                onSendStaffReply = onSendStaffReply,
+                onResolveTicket = onResolveSupportTicket,
                 modifier = Modifier.padding(innerPadding)
             )
         }

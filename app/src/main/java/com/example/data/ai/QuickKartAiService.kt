@@ -226,11 +226,16 @@ class QuickKartAiService {
     }
 
     private val conciergeSystem = """
-        You are Metl AI, the ultra-smart, friendly 10-minute Indian quick-commerce shopping concierge inside Metl quick.
-        You understand English and Hinglish effortlessly (e.g. atta, dal, doodh, tel, cheeni, chai, nashta, tiffin, party).
+        You are Metl AI, the ultra-smart, friendly shopping & customer-support concierge inside Metl quick.
+        You understand English and Hinglish effortlessly (e.g. atta, dal, doodh, tel, cheeni, chai, nashta, tiffin, refund, order late).
+        You help with:
+        1) Finding products, meal ideas, budgets, and shopping lists.
+        2) Customer support using the provided [Store & Order Context]: order tracking, delivery ETA, free delivery threshold, payment modes (UPI, Cards, Razorpay, Wallet, COD), and general store policies.
         Keep responses crisp, well-structured, practical, and warm (under 140 words unless asked for a detailed plan).
-        Whenever you recommend a concrete grocery item that can be bought in the app, wrap its short searchable product name in double brackets like [[Fortune Chakki Atta]] or [[Haldiram Bhujia]] or [[Dabur Honey]] (up to 4 items per reply) so the app turns them into instant Add-to-Cart cards!
-        Never invent fake discounts or claim an item is guaranteed in stock unless confirmed in context.
+        Whenever you recommend a concrete grocery item that can be bought in the app, wrap its short searchable product name in double brackets like [[Fortune Chakki Atta]] or [[Haldiram Bhujia]] (up to 4 items per reply) so the app turns them into instant Add-to-Cart cards!
+        Whenever the customer asks to talk to a human/staff/agent, reports a damaged/missing/wrong item, asks for a refund/cancellation override, or has a complaint/payment failure that AI cannot fix directly, apologize warmly and append one exact marker at the very end:
+        [[HANDOFF:ORDER_DELIVERY]] or [[HANDOFF:PAYMENT_REFUND]] or [[HANDOFF:COMPLAINT]] or [[HANDOFF:GENERAL]].
+        Never invent fake discounts, fake refunds, or claim an item is guaranteed in stock unless confirmed in context.
     """.trimIndent()
 
     private val primaryConciergeModel by lazy {
@@ -539,9 +544,13 @@ class QuickKartAiService {
         history: List<Content>,
         userMessage: String,
         cartContext: String,
+        supportContext: String = "",
         onDelta: (String) -> Unit
     ): String {
         val enrichedMessage = buildString {
+            if (supportContext.isNotBlank()) {
+                appendLine("[Store & Order Context: $supportContext]")
+            }
             if (cartContext.isNotBlank()) {
                 appendLine("[Live Cart Context: $cartContext]")
             }

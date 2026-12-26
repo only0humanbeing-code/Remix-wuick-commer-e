@@ -229,6 +229,12 @@ enum class SortOption(val label: String) {
     DISCOUNT_HIGH("Discount: High to Low")
 }
 
+enum class DietaryFilter(val label: String) {
+    ALL("All"),
+    VEG("Veg"),
+    NON_VEG("Non-Veg")
+}
+
 data class ProductFilterState(
     val query: String = "",
     val categoryId: String? = null,
@@ -240,19 +246,23 @@ data class ProductFilterState(
     val maxPrice: Int? = null,
     val minDiscountPercent: Int = 0,
     val minRating: Double = 0.0,
+    val selectedCategoryIds: Set<String> = emptySet(),
     val selectedBrands: Set<String> = emptySet(),
     val selectedPackSizes: Set<String> = emptySet(),
+    val dietaryFilter: DietaryFilter = DietaryFilter.ALL,
     val sortOption: SortOption = SortOption.RELEVANCE,
     val inStockOnly: Boolean = false
 ) {
     val activeFilterCount: Int
         get() {
             var count = 0
-            if (minPrice != null || maxPrice != null) count++
-            if (minDiscountPercent > 0) count++
-            if (minRating > 0.0) count++
+            if (selectedCategoryIds.isNotEmpty()) count++
             if (selectedBrands.isNotEmpty()) count++
+            if (minPrice != null || maxPrice != null) count++
             if (selectedPackSizes.isNotEmpty()) count++
+            if (minDiscountPercent > 0) count++
+            if (dietaryFilter != DietaryFilter.ALL) count++
+            if (minRating > 0.0) count++
             if (inStockOnly) count++
             return count
         }

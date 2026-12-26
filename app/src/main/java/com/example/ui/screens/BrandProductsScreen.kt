@@ -69,6 +69,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +90,10 @@ import com.example.model.Product
 import com.example.model.ProductFilterState
 import com.example.ui.components.DeliveryEtaBadge
 import com.example.ui.components.GroceryCategoryIconMedallion
+import com.example.ui.components.ProductCompactThreeColCard
+import com.example.ui.components.ProductSingleRowCard
+import com.example.ui.components.ProductViewMode
+import com.example.ui.components.ProductViewModeToggleButton
 import com.example.ui.components.ProductVisual
 import com.example.ui.components.resolveSubBrandLogoUrl
 import com.example.ui.theme.QuickGreen
@@ -353,14 +358,18 @@ fun BrandProductsScreen(
             }
         }
 
-        // Count + Filter bar
+        // Count + View Toggle + Filter bar
+        var viewModeName by rememberSaveable { mutableStateOf(ProductViewMode.DOUBLE.name) }
+        val activeViewMode = remember(viewModeName) {
+            ProductViewMode.entries.firstOrNull { it.name == viewModeName } ?: ProductViewMode.DOUBLE
+        }
         Surface(
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -370,34 +379,46 @@ fun BrandProductsScreen(
                     color = QuickMuted
                 )
 
-                Surface(
-                    onClick = onOpenFilterSheet,
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.testTag("brand_products_filter")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    ProductViewModeToggleButton(
+                        currentMode = activeViewMode,
+                        onModeChange = { next -> viewModeName = next.name },
+                        boxHeight = 34.dp,
+                        tag = "brand_products_view_mode_toggle"
+                    )
+
+                    Surface(
+                        onClick = onOpenFilterSheet,
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.testTag("brand_products_filter")
                     ) {
-                        BadgedBox(
-                            badge = {
-                                if (filterState.activeFilterCount > 0) {
-                                    Badge(containerColor = QuickGreen, contentColor = Color.White) {
-                                        Text("${filterState.activeFilterCount}")
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (filterState.activeFilterCount > 0) {
+                                        Badge(containerColor = QuickGreen, contentColor = Color.White) {
+                                            Text("${filterState.activeFilterCount}")
+                                        }
                                     }
                                 }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = "Filter",
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = "Filter",
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Filter", style = MaterialTheme.typography.labelLarge)
                         }
-                        Spacer(Modifier.width(6.dp))
-                        Text("Filter", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -433,10 +454,18 @@ fun BrandProductsScreen(
                     .fillMaxSize()
                     .background(gridBackdrop)
             ) {
-                val columnCount = when {
-                    maxWidth >= 840.dp -> 4
-                    maxWidth >= 600.dp -> 3
-                    else -> 2
+                val columnCount = when (activeViewMode) {
+                    ProductViewMode.SINGLE -> 1
+                    ProductViewMode.DOUBLE -> when {
+                        maxWidth >= 840.dp -> 4
+                        maxWidth >= 600.dp -> 3
+                        else -> 2
+                    }
+                    ProductViewMode.TRIPLE -> when {
+                        maxWidth >= 840.dp -> 5
+                        maxWidth >= 600.dp -> 4
+                        else -> 3
+                    }
                 }
 
                 LazyVerticalGrid(
@@ -450,27 +479,50 @@ fun BrandProductsScreen(
                         top = 12.dp,
                         bottom = 28.dp
                     ),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (activeViewMode == ProductViewMode.TRIPLE) 8.dp else 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (activeViewMode == ProductViewMode.SINGLE) 10.dp else 14.dp)
                 ) {
                     items(products, key = { it.id }) { product ->
                         val productBrand = brands.firstOrNull { it.id == product.brandId }
-                        BrandProductGridCard(
-                            product = product,
-                            brand = productBrand,
-                            etaMinutes = etaMinutes,
-                            qtyForVariant = { vid -> cartQtyMap["${product.id}_$vid"] ?: 0 },
-                            isNotified = product.id in notifyProductIds,
-                            isDarkSurface = isDarkSurface,
-                            onProductClick = { onProductClick(product) },
-                            onAddClick = { vid -> onAddClick(product, vid) },
-                            onIncrementClick = { vid -> onIncrementClick(product, vid) },
-                            onDecrementClick = { vid -> onDecrementClick(product, vid) },
-                            onNotifyClick = { onNotifyClick(product) },
-                            onBuyNowClick = if (onBuyNowCheckout != null) {
-                                { vid -> onBuyNowCheckout(product, vid) }
-                            } else null
-                        )
+                        when (activeViewMode) {
+                            ProductViewMode.SINGLE -> ProductSingleRowCard(
+                                product = product,
+                                brand = productBrand,
+                                qtyForVariant = { vid -> cartQtyMap["${product.id}_$vid"] ?: 0 },
+                                onProductClick = { onProductClick(product) },
+                                onAddClick = { vid -> onAddClick(product, vid) },
+                                onIncrementClick = { vid -> onIncrementClick(product, vid) },
+                                onDecrementClick = { vid -> onDecrementClick(product, vid) },
+                                isNotified = product.id in notifyProductIds,
+                                onNotifyClick = { onNotifyClick(product) },
+                                etaMinutes = etaMinutes
+                            )
+                            ProductViewMode.DOUBLE -> BrandProductGridCard(
+                                product = product,
+                                brand = productBrand,
+                                etaMinutes = etaMinutes,
+                                qtyForVariant = { vid -> cartQtyMap["${product.id}_$vid"] ?: 0 },
+                                isNotified = product.id in notifyProductIds,
+                                isDarkSurface = isDarkSurface,
+                                onProductClick = { onProductClick(product) },
+                                onAddClick = { vid -> onAddClick(product, vid) },
+                                onIncrementClick = { vid -> onIncrementClick(product, vid) },
+                                onDecrementClick = { vid -> onDecrementClick(product, vid) },
+                                onNotifyClick = { onNotifyClick(product) },
+                                onBuyNowClick = if (onBuyNowCheckout != null) {
+                                    { vid -> onBuyNowCheckout(product, vid) }
+                                } else null
+                            )
+                            ProductViewMode.TRIPLE -> ProductCompactThreeColCard(
+                                product = product,
+                                brand = productBrand,
+                                qtyForVariant = { vid -> cartQtyMap["${product.id}_$vid"] ?: 0 },
+                                onProductClick = { onProductClick(product) },
+                                onAddClick = { vid -> onAddClick(product, vid) },
+                                onIncrementClick = { vid -> onIncrementClick(product, vid) },
+                                onDecrementClick = { vid -> onDecrementClick(product, vid) }
+                            )
+                        }
                     }
                 }
             }

@@ -62,6 +62,7 @@ import com.example.model.OrderRecord
 import com.example.model.Product
 import com.example.model.SavedAddress
 import com.example.model.UserProfile
+import com.example.ui.components.AccountHelpDeskSection
 import com.example.ui.components.OrderHistoryComponent
 import com.example.ui.theme.QuickAmberContainer
 import com.example.ui.theme.QuickGold
@@ -94,7 +95,9 @@ fun AccountScreen(
     onBrowseGroceries: () -> Unit = {},
     isDarkTheme: Boolean = false,
     onToggleDarkTheme: (Boolean) -> Unit = {},
-    totalProductCount: Int = 0
+    totalProductCount: Int = 0,
+    activeTicketCount: Int = 0,
+    onOpenConcierge: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
     var showEditProfileDialog by remember { mutableStateOf(false) }
@@ -208,6 +211,15 @@ fun AccountScreen(
                     }
                 }
             }
+        }
+
+        // Help Desk (Concierge Chatbot, Orders, FAQs & Payments)
+        item(key = "account_help_desk") {
+            AccountHelpDeskSection(
+                activeTicketCount = activeTicketCount,
+                onOpenConcierge = onOpenConcierge,
+                onOpenOrders = onOpenOrderHistoryTab
+            )
         }
 
         // Cloud Order History Section

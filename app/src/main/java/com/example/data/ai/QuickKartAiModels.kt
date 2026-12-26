@@ -3,6 +3,7 @@ package com.example.data.ai
 import com.example.model.Brand
 import com.example.model.Category
 import com.example.model.Product
+import com.example.model.SupportDepartment
 import com.example.util.SmartCatalogSearchEngine
 
 data class AiMatchedIngredient(
@@ -78,7 +79,9 @@ data class AiChatMessage(
     val text: String,
     val recommendedProducts: List<Product> = emptyList(),
     val isStreaming: Boolean = false,
-    val isError: Boolean = false
+    val isError: Boolean = false,
+    val shouldOfferHumanHandoff: Boolean = false,
+    val suggestedDepartment: SupportDepartment? = null
 )
 
 data class AiProductInsight(
@@ -186,8 +189,16 @@ object AiCatalogMatcher {
         return found
     }
 
+    fun extractHandoffDepartment(aiText: String): SupportDepartment? {
+        val match = Regex("\\[\\[HANDOFF:([A-Z_]+)\\]\\]").find(aiText) ?: return null
+        return SupportDepartment.fromName(match.groupValues[1])
+    }
+
     fun stripProductMarkers(aiText: String): String {
-        return aiText.replace(Regex("\\[\\[([^\\]]+)\\]\\]"), "$1")
+        return aiText
+            .replace(Regex("\\[\\[HANDOFF:[A-Z_]+\\]\\]"), "")
+            .replace(Regex("\\[\\[([^\\]]+)\\]\\]"), "$1")
+            .trim()
     }
 
     private val GENERIC_STOP_WORDS = setOf(

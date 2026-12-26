@@ -17,7 +17,10 @@ import com.example.data.ai.QuickKartAiService
 import com.example.model.Brand
 import com.example.model.CartItemDetailed
 import com.example.model.Category
+import com.example.model.OrderRecord
 import com.example.model.Product
+import com.example.model.StoreConfig
+import com.example.model.SupportDepartment
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.content
 import kotlinx.coroutines.CancellationException
@@ -339,15 +342,76 @@ class AiAssistantViewModel(
         }
     }
 
+    private var currentCustomerName: String = "there"
+
+    fun syncCustomerName(name: String) {
+        val first = name.trim().substringBefore(" ").ifBlank { return }
+        if (first == currentCustomerName) return
+        currentCustomerName = first
+        _chatMessages.update { list ->
+            if (list.size == 1 && list.first().id == "welcome") {
+                listOf(
+                    list.first().copy(
+                        text = "Hi $first! Welcome back to Metl quick. I can help with your orders, payments, store details, shopping lists (scan, upload, or paste), or connect you directly to human support staff."
+                    )
+                )
+            } else list
+        }
+    }
+
+    fun buildConversationSummary(): String {
+        val recentUserMsgs = _chatMessages.value
+            .filter { it.isUser }
+            .takeLast(3)
+            .map { it.text.trim() }
+            .filter { it.isNotEmpty() }
+        return if (recentUserMsgs.isEmpty()) {
+            "Customer requested direct assistance from a human support specialist."
+        } else {
+            "Recent customer query: " + recentUserMsgs.joinToString(" | ").take(520)
+        }
+    }
+
+    fun addMatchedShoppingListMessage(
+        rawListText: String,
+        matchedProducts: List<Product>,
+        unmatchedCount: Int
+    ) {
+        val userBubble = AiChatMessage(
+            id = "u_list_${UUID.randomUUID()}",
+            isUser = true,
+            text = "Shopping List:\n${rawListText.trim()}"
+        )
+        val replyText = when {
+            matchedProducts.isEmpty() ->
+                "I couldn't find exact in-stock matches for that list. Try simpler item names (like \"atta 5kg, milk, tea\") or connect to our support staff."
+            unmatchedCount > 0 ->
+                "Found ${matchedProducts.size} matching items from your list ($unmatchedCount item(s) not matched). Tap + or use Add All below — your cart auto-sequences items by category!"
+            else ->
+                "Found all ${matchedProducts.size} items from your shopping list! Tap any item or add everything to your cart in one tap."
+        }
+        val aiBubble = AiChatMessage(
+            id = "a_list_${UUID.randomUUID()}",
+            isUser = false,
+            text = replyText,
+            recommendedProducts = matchedProducts
+        )
+        _chatMessages.update { it + userBubble + aiBubble }
+    }
+
     fun sendChatMessage(
         userText: String,
         cartItems: List<CartItemDetailed>,
         products: List<Product>,
         brands: List<Brand>,
-        categories: List<Category>
+        categories: List<Category>,
+        orders: List<OrderRecord> = emptyList(),
+        storeConfig: StoreConfig = StoreConfig(),
+        customerName: String = ""
     ) {
         val trimmed = userText.trim()
         if (trimmed.isEmpty() || _isChatSending.value) return
+        if (customerName.isNotBlank()) syncCustomerName(customerName)
 
         val userMsg = AiChatMessage(
             id = "u_${UUID.randomUUID()}",
@@ -370,13 +434,36 @@ class AiAssistantViewModel(
         } else {
             cartItems.take(8).joinToString(", ") { "${it.product.name} x${it.quantity}" }
         }
+        val latestOrder = orders.maxByOrNull { it.createdAtMillis }
+        val supportContext = buildString {
+            if (customerName.isNotBlank()) append("Customer=${customerName.trim()}. ")
+            append("DeliveryETA=${storeConfig.etaMinutes}min, FreeDeliveryAbove=₹${storeConfig.freeDeliveryThreshold.toInt()}, BaseFee=₹${storeConfig.baseDeliveryFee.toInt()}. ")
+            if (latestOrder != null) {
+                append("LatestOrder=${latestOrder.id} status=${latestOrder.status.displayName} total=₹${latestOrder.grandTotal.toInt()} payment=${latestOrder.paymentMethodLabel}.")
+            } else {
+                append("No past orders yet.")
+            }
+        }
+        val lower = trimmed.lowercase()
+        val heuristicHandoff = when {
+            listOf("human", "agent", "staff", "real person", "executive", "manager", "call me", "talk to someone")
+                .any { it in lower } -> SupportDepartment.GENERAL
+            listOf("refund", "double charge", "money deducted", "payment fail", "upi fail")
+                .any { it in lower } -> SupportDepartment.PAYMENT_REFUND
+            listOf("damaged", "broken", "expired", "wrong item", "missing item", "rotten", "complaint")
+                .any { it in lower } -> SupportDepartment.COMPLAINT
+            listOf("order late", "not delivered", "cancel order", "delivery delay")
+                .any { it in lower } -> SupportDepartment.ORDER_DELIVERY
+            else -> null
+        }
 
         viewModelScope.launch {
             try {
                 val reply = aiService.streamConciergeReply(
                     history = chatHistory.toList(),
                     userMessage = trimmed,
-                    cartContext = cartContext
+                    cartContext = cartContext,
+                    supportContext = supportContext
                 ) { partial ->
                     val displayPartial = AiCatalogMatcher.stripProductMarkers(partial)
                     _chatMessages.update { list ->
@@ -390,7 +477,6 @@ class AiAssistantViewModel(
                 if (reply.isNotBlank()) {
                     chatHistory.add(content("user") { text(trimmed) })
                     chatHistory.add(content("model") { text(reply) })
-                    // Keep chat history bounded
                     while (chatHistory.size > 16) {
                         chatHistory.removeAt(0)
                     }
@@ -399,6 +485,7 @@ class AiAssistantViewModel(
                         val catMap = categories.associateBy { it.id }
                         AiCatalogMatcher.extractChatProductMatches(reply, products, brandMap, catMap)
                     }
+                    val detectedDept = AiCatalogMatcher.extractHandoffDepartment(reply) ?: heuristicHandoff
                     val cleanReply = AiCatalogMatcher.stripProductMarkers(reply)
                     _chatMessages.update { list ->
                         list.map { msg ->
@@ -406,7 +493,9 @@ class AiAssistantViewModel(
                                 msg.copy(
                                     text = cleanReply,
                                     recommendedProducts = matchedProducts,
-                                    isStreaming = false
+                                    isStreaming = false,
+                                    shouldOfferHumanHandoff = detectedDept != null,
+                                    suggestedDepartment = detectedDept
                                 )
                             } else msg
                         }
@@ -457,11 +546,12 @@ class AiAssistantViewModel(
 
     fun clearChat() {
         chatHistory.clear()
+        val greet = if (currentCustomerName == "there") "Hi there!" else "Hi $currentCustomerName!"
         _chatMessages.value = listOf(
             AiChatMessage(
                 id = "welcome_${UUID.randomUUID()}",
                 isUser = false,
-                text = "Fresh chat started! Ask me for a 15-min dinner, party snacks under ₹500, or paste a grocery list in Hinglish."
+                text = "$greet Fresh chat started — ask about orders, payments, recipes, attach a shopping list, or connect with human support anytime."
             )
         )
     }

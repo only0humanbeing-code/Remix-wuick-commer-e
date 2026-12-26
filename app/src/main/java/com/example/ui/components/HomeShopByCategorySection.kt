@@ -75,7 +75,8 @@ object HomeShopByCategoryCatalog {
         "shop_ayurveda_wellness",
         "shop_paper_disposables",
         "shop_stationery_toys_gifts",
-        "shop_industrial_catering"
+        "shop_industrial_catering",
+        "shop_pantry"
     )
 
     val orderedGroups: List<ShopCategoryGroup> by lazy {
@@ -518,5 +519,6 @@ private fun resolveTileSurfaceTint(groupId: String): Pair<Color, Color> = when (
     "shop_electronics" -> Color(0xFFE2EAFC) to Color(0xFFD2DFFA)
     "shop_stationery_toys_gifts" -> Color(0xFFFEF0D4) to Color(0xFFFAE4BC)
     "shop_industrial_catering" -> Color(0xFFE3ECF5) to Color(0xFFD4E1EE)
+    "shop_pantry" -> Color(0xFFFEF3C7) to Color(0xFFFDE68A)
     else -> Color(0xFFE6F4D7) to Color(0xFFD8ECC4)
 }

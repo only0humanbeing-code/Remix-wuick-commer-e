@@ -4,9 +4,16 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import com.example.ui.components.SlideNavEasing
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -281,7 +288,18 @@ fun ShopByCategoryScreen(
 
         AnimatedContent(
             targetState = displayMode,
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+            transitionSpec = {
+                val forward = targetState.ordinal > initialState.ordinal
+                val slideIn = slideInHorizontally(
+                    initialOffsetX = { if (forward) it else -it },
+                    animationSpec = tween(durationMillis = 300, easing = SlideNavEasing)
+                ) + fadeIn(animationSpec = tween(220))
+                val slideOut = slideOutHorizontally(
+                    targetOffsetX = { if (forward) -it / 3 else it / 3 },
+                    animationSpec = tween(durationMillis = 300, easing = SlideNavEasing)
+                ) + fadeOut(animationSpec = tween(180))
+                slideIn togetherWith slideOut
+            },
             label = "category_display_mode_transition",
             modifier = Modifier.weight(1f)
         ) { mode ->
@@ -345,33 +363,68 @@ fun ShopByCategoryScreen(
                             }
                         )
 
-                        LazyColumn(
-                            state = iconListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
-                            verticalArrangement = Arrangement.spacedBy(22.dp)
-                        ) {
-                            if (searchQuery.isNotBlank()) {
-                                item(key = "icons_search_products_shortcut") {
-                                    CategorySearchShortcutRow(
-                                        query = searchQuery.trim(),
-                                        onClick = { onSearchSubmit(searchQuery.trim()) }
-                                    )
+                        AnimatedContent(
+                            targetState = selectedIconFilterId,
+                            transitionSpec = {
+                                val options = HomeCategoryFilters.defaultOptions
+                                val fromIdx = options.indexOfFirst { it.id == initialState }.coerceAtLeast(0)
+                                val toIdx = options.indexOfFirst { it.id == targetState }.coerceAtLeast(0)
+                                val forward = toIdx >= fromIdx
+                                (slideInHorizontally(
+                                    initialOffsetX = { if (forward) it / 2 else -it / 2 },
+                                    animationSpec = tween(durationMillis = 280, easing = SlideNavEasing)
+                                ) + fadeIn(animationSpec = tween(200))) togetherWith (
+                                    slideOutHorizontally(
+                                        targetOffsetX = { if (forward) -it / 3 else it / 3 },
+                                        animationSpec = tween(durationMillis = 260, easing = SlideNavEasing)
+                                    ) + fadeOut(animationSpec = tween(160))
+                                )
+                            },
+                            label = "shop_category_icon_filter_slide",
+                            modifier = Modifier.weight(1f)
+                        ) { targetFilterId ->
+                            val targetListState = if (targetFilterId == selectedIconFilterId) {
+                                iconListState
+                            } else {
+                                remember(targetFilterId) { androidx.compose.foundation.lazy.LazyListState() }
+                            }
+                            val targetEntries = remember(searchQuery, targetFilterId) {
+                                val baseEntries = HomeShopByCategoryCatalog.buildVisibleGroups(searchQuery)
+                                if (targetFilterId == HOME_FILTER_ALL_ID) {
+                                    baseEntries
+                                } else {
+                                    baseEntries.filter { it.group.id == targetFilterId }
+                                        .ifEmpty { baseEntries }
                                 }
                             }
-
-                            items(iconEntries, key = { "icons_cat_${it.group.id}" }) { entry ->
-                                HomeMainCategoryGroupBlock(
-                                    entry = entry,
-                                    onShopCategoryClick = { shopTitle, subCategory ->
-                                        val targetGroup = iconGroupsByTitle[shopTitle] ?: entry.group
-                                        if (subCategory == null) {
-                                            onSelectCategoryAll(targetGroup)
-                                        } else {
-                                            onSelectSubCategory(targetGroup, subCategory)
-                                        }
+                            LazyColumn(
+                                state = targetListState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+                                verticalArrangement = Arrangement.spacedBy(22.dp)
+                            ) {
+                                if (searchQuery.isNotBlank()) {
+                                    item(key = "icons_search_products_shortcut") {
+                                        CategorySearchShortcutRow(
+                                            query = searchQuery.trim(),
+                                            onClick = { onSearchSubmit(searchQuery.trim()) }
+                                        )
                                     }
-                                )
+                                }
+
+                                items(targetEntries, key = { "icons_cat_${it.group.id}" }) { entry ->
+                                    HomeMainCategoryGroupBlock(
+                                        entry = entry,
+                                        onShopCategoryClick = { shopTitle, subCategory ->
+                                            val targetGroup = iconGroupsByTitle[shopTitle] ?: entry.group
+                                            if (subCategory == null) {
+                                                onSelectCategoryAll(targetGroup)
+                                            } else {
+                                                onSelectSubCategory(targetGroup, subCategory)
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -604,7 +657,23 @@ private fun ShopCategoryAccordionItem(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 0.8.dp)
 
-        AnimatedVisibility(visible = isExpanded) {
+        AnimatedVisibility(
+            visible = isExpanded,
+            enter = expandVertically(
+                animationSpec = tween(durationMillis = 260, easing = SlideNavEasing),
+                expandFrom = Alignment.Top
+            ) + slideInVertically(
+                initialOffsetY = { -it / 6 },
+                animationSpec = tween(durationMillis = 240, easing = SlideNavEasing)
+            ) + fadeIn(animationSpec = tween(200)),
+            exit = shrinkVertically(
+                animationSpec = tween(durationMillis = 220, easing = SlideNavEasing),
+                shrinkTowards = Alignment.Top
+            ) + slideOutVertically(
+                targetOffsetY = { -it / 6 },
+                animationSpec = tween(durationMillis = 200, easing = SlideNavEasing)
+            ) + fadeOut(animationSpec = tween(160))
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

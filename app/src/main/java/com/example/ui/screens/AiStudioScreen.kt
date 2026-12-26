@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.ai.AiChatMessage
 import com.example.data.ai.AiVisionMode
 import com.example.model.Product
+import com.example.model.SupportDepartment
+import com.example.model.SupportTicket
 import com.example.ui.theme.QuickAmber
 import com.example.ui.theme.QuickGreenDark
 import com.example.viewmodel.AiChefUiState
@@ -77,7 +79,15 @@ fun AiStudioScreen(
     onAddAllProducts: (List<Product>) -> Unit,
     onProductClick: (Product) -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMatchShoppingListText: (String) -> Unit = {},
+    activeTicket: SupportTicket? = null,
+    onlineStaffCount: Int = 0,
+    latestOrderId: String? = null,
+    aiConversationSummary: () -> String = { "Customer requested human support." },
+    onEscalateToHuman: (SupportDepartment, String) -> Unit = { _, _ -> },
+    onSendLiveSupportMessage: (ticketId: String, text: String) -> Unit = { _, _ -> },
+    onRateResolvedTicket: (ticketId: String, stars: Int, feedback: String) -> Unit = { _, _, _ -> }
 ) {
     BackHandler(onBack = onBack)
 
@@ -227,7 +237,17 @@ fun AiStudioScreen(
                     onSendMessage = onSendChatMessage,
                     onClearChat = onClearChat,
                     onAddProduct = onAddProduct,
-                    onProductClick = onProductClick
+                    onAddAllProducts = onAddAllProducts,
+                    onProductClick = onProductClick,
+                    onSwitchToScanTab = { selectedTabKey = AiStudioTab.SNAP.key },
+                    onMatchShoppingListText = onMatchShoppingListText,
+                    activeTicket = activeTicket,
+                    onlineStaffCount = onlineStaffCount,
+                    latestOrderId = latestOrderId,
+                    aiConversationSummary = aiConversationSummary,
+                    onEscalateToHuman = onEscalateToHuman,
+                    onSendLiveSupportMessage = onSendLiveSupportMessage,
+                    onRateResolvedTicket = onRateResolvedTicket
                 )
             }
         }

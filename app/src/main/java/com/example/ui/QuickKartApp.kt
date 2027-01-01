@@ -110,6 +110,7 @@ import com.example.ui.components.SelectDeliveryLocationModal
 import com.example.ui.components.ServiceHubBrandedHeader
 import com.example.ui.components.ServiceHubShellScreen
 import com.example.ui.components.ServiceHubVertical
+import com.example.ui.b2b.business.MyBusinessScreen
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AiStudioScreen
@@ -160,6 +161,7 @@ object QuickKartRoutes {
     const val SHOPPING_LIST_RESULTS = "shopping_list_results"
     const val STUDIO_3D = "studio_3d/{mode}/{productId}"
     const val AI_STUDIO = "ai_studio/{initialTab}"
+    const val B2B_MY_BUSINESS = "b2b_my_business"
 
     fun serviceHub(serviceId: String) = "service_hub/${Uri.encode(serviceId)}"
     fun orderDetail(orderId: String) = "order/${Uri.encode(orderId)}"
@@ -376,7 +378,8 @@ fun QuickKartApp(
         QuickKartRoutes.STUDIO_3D,
         QuickKartRoutes.AI_STUDIO,
         QuickKartRoutes.PRINT,
-        QuickKartRoutes.SERVICE_HUB
+        QuickKartRoutes.SERVICE_HUB,
+        QuickKartRoutes.B2B_MY_BUSINESS
     ) && cartSummary.totalCount > 0
 
     val activeAddress: SavedAddress? = addresses.firstOrNull { it.isDefault } ?: addresses.firstOrNull()
@@ -1174,7 +1177,63 @@ fun QuickKartApp(
                     cartCount = cartSummary.totalCount,
                     onCloseClick = closeHub,
                     cartContent = segmentCartContent,
-                    accountContent = segmentAccountContent,
+                    accountContent = if (vertical == ServiceHubVertical.B2B) {
+                        { mod ->
+                            val savedProducts = remember(products, savedProductIds) {
+                                products.filter { it.id in savedProductIds }
+                            }
+                            AccountScreen(
+                                userProfile = userProfile,
+                                addresses = addresses,
+                                onUpdateProfile = viewModel::updateProfile,
+                                onTopUpWallet = viewModel::topUpWallet,
+                                onSaveAddress = viewModel::saveAddress,
+                                onSetDefaultAddress = viewModel::setDefaultAddress,
+                                onDeleteAddress = viewModel::deleteAddress,
+                                onOpenAdminPanel = { navController.navigate(QuickKartRoutes.ADMIN) },
+                                onLogout = viewModel::logout,
+                                savedProducts = savedProducts,
+                                onOpenSavedProduct = { prod ->
+                                    navController.navigate(QuickKartRoutes.productDetail(prod.id))
+                                },
+                                onRemoveSavedProduct = { prod ->
+                                    viewModel.toggleSaveForLater(prod.id, prod.name)
+                                },
+                                orders = orders,
+                                onOpenOrderDetail = { orderId ->
+                                    navController.navigate(QuickKartRoutes.orderDetail(orderId))
+                                },
+                                onReorderOrder = { order ->
+                                    viewModel.orderAgain(order) {
+                                        navigateTopTab(QuickKartRoutes.CART)
+                                    }
+                                },
+                                onOpenOrderHistoryTab = {
+                                    openOrdersHistorySignal++
+                                    navigateTopTab(QuickKartRoutes.ORDERS)
+                                },
+                                onBrowseGroceries = { navigateTopTab(QuickKartRoutes.HOME) },
+                                isDarkTheme = isDarkTheme,
+                                onToggleDarkTheme = onToggleDarkTheme,
+                                totalProductCount = products.size,
+                                activeTicketCount = openSupportCount,
+                                onOpenConcierge = {
+                                    navController.navigate(QuickKartRoutes.aiStudio("chat")) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                showMyBusinessOption = true,
+                                onOpenMyBusiness = {
+                                    navController.navigate(QuickKartRoutes.B2B_MY_BUSINESS) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                modifier = mod
+                            )
+                        }
+                    } else {
+                        segmentAccountContent
+                    },
                     isDarkTheme = isDarkTheme,
                     onToggleDarkTheme = if (vertical == ServiceHubVertical.B2B) onToggleDarkTheme else null,
                     homeContent = if (vertical == ServiceHubVertical.B2B) {
@@ -1708,6 +1767,15 @@ fun QuickKartApp(
                         pendingAiPresetPrompt = null
                         navController.popBackStack()
                     },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            composable(QuickKartRoutes.B2B_MY_BUSINESS) {
+                MyBusinessScreen(
+                    userProfile = userProfile,
+                    orders = orders,
+                    onBackClick = { navController.popBackStack() },
                     modifier = Modifier.fillMaxSize()
                 )
             }

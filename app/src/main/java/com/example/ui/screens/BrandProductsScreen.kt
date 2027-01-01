@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -106,6 +107,13 @@ import kotlin.math.roundToInt
 
 private val BrandAddCoral = Color(0xFFE05353)
 
+private enum class BrandProductsSortMode(val label: String) {
+    RELEVANCE("Relevance"),
+    PRICE_LOW("Price: Low to High"),
+    PRICE_HIGH("Price: High to Low"),
+    TOP_RATED("Top Rated")
+}
+
 @Composable
 fun BrandProductsScreen(
     title: String,
@@ -136,6 +144,55 @@ fun BrandProductsScreen(
     onBuyNowCheckout: ((Product, String) -> Unit)? = null
 ) {
     var showSearchField by remember { mutableStateOf(false) }
+
+    val brandNameById = remember(brands) { brands.associate { it.id to it.name } }
+    val availableFilterBrands = remember(allSubBrandProducts, brandNameById) {
+        allSubBrandProducts
+            .map { p -> p.subBrand.ifBlank { brandNameById[p.brandId].orEmpty() } }
+            .filter { it.isNotBlank() }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .map { it.key }
+    }
+    var selectedFilterBrand by rememberSaveable(title) { mutableStateOf<String?>(null) }
+    var showBrandMenu by remember { mutableStateOf(false) }
+    var sortModeName by rememberSaveable(title) { mutableStateOf(BrandProductsSortMode.RELEVANCE.name) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    val sortMode = remember(sortModeName) {
+        BrandProductsSortMode.entries.firstOrNull { it.name == sortModeName }
+            ?: BrandProductsSortMode.RELEVANCE
+    }
+    val effectiveFilterBrand = remember(selectedFilterBrand, availableFilterBrands) {
+        if (selectedFilterBrand != null && selectedFilterBrand in availableFilterBrands) selectedFilterBrand else null
+    }
+    val displayedProducts = remember(products, effectiveFilterBrand, brandNameById, sortMode) {
+        val brandFiltered = if (effectiveFilterBrand == null) {
+            products
+        } else {
+            products.filter { p ->
+                val bName = p.subBrand.ifBlank { brandNameById[p.brandId].orEmpty() }
+                bName.equals(effectiveFilterBrand, ignoreCase = true)
+            }
+        }
+        when (sortMode) {
+            BrandProductsSortMode.RELEVANCE -> brandFiltered
+            BrandProductsSortMode.PRICE_LOW -> brandFiltered.sortedWith(
+                compareByDescending<Product> { it.defaultVariant.isInStock }
+                    .thenBy { it.defaultVariant.sellingPrice }
+            )
+            BrandProductsSortMode.PRICE_HIGH -> brandFiltered.sortedWith(
+                compareByDescending<Product> { it.defaultVariant.isInStock }
+                    .thenByDescending { it.defaultVariant.sellingPrice }
+            )
+            BrandProductsSortMode.TOP_RATED -> brandFiltered.sortedWith(
+                compareByDescending<Product> { it.defaultVariant.isInStock }
+                    .thenByDescending { it.rating }
+                    .thenByDescending { it.reviewCount }
+            )
+        }
+    }
 
     val availableCategories = remember(allSubBrandProducts, categories) {
         val catIds = allSubBrandProducts.map { it.categoryId }.toSet()
@@ -306,23 +363,68 @@ fun BrandProductsScreen(
                 }
             }
         } else if (availableCategories.isNotEmpty() || filterState.categoryId != null) {
+            val isDarkStrip = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+            val stripBg = if (isDarkStrip) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFEAECEE)
+            val cardBg = if (isDarkStrip) MaterialTheme.colorScheme.surface else Color.White
+            val unselectedBorder = if (isDarkStrip) MaterialTheme.colorScheme.outline else Color(0xFFD1D5DB)
+            val unselectedText = if (isDarkStrip) MaterialTheme.colorScheme.onSurface else Color(0xFF1F2937)
             Surface(
-                color = Color(0xFFEAECEE),
+                color = stripBg,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    item(key = "brand_cat_all") {
+                        val allSelected = filterState.categoryId == null
+                        Surface(
+                            onClick = { onCategoryChipClick(null) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = cardBg,
+                            border = BorderStroke(
+                                width = if (allSelected) 1.5.dp else 0.8.dp,
+                                color = if (allSelected) QuickRed else unselectedBorder
+                            ),
+                            shadowElevation = if (allSelected) 2.dp else 0.5.dp,
+                            modifier = Modifier
+                                .widthIn(min = 84.dp)
+                                .heightIn(min = 48.dp)
+                                .testTag("brand_category_chip_all")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            ) {
+                                GroceryCategoryIconMedallion(
+                                    iconKeyOrLabel = "all",
+                                    size = 30.dp,
+                                    selected = allSelected
+                                )
+                                Text(
+                                    text = "All",
+                                    textAlign = TextAlign.Start,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontSize = 12.sp,
+                                    lineHeight = 15.sp,
+                                    fontWeight = if (allSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (allSelected) QuickRed else unselectedText
+                                )
+                            }
+                        }
+                    }
+
                     items(availableCategories, key = { it.id }) { cat ->
                         val selected = filterState.categoryId == cat.id
                         Surface(
                             onClick = { onCategoryChipClick(if (selected) null else cat.id) },
                             shape = RoundedCornerShape(8.dp),
-                            color = Color.White,
+                            color = cardBg,
                             border = BorderStroke(
                                 width = if (selected) 1.5.dp else 0.8.dp,
-                                color = if (selected) QuickRed else Color(0xFFD1D5DB)
+                                color = if (selected) QuickRed else unselectedBorder
                             ),
                             shadowElevation = if (selected) 2.dp else 0.5.dp,
                             modifier = Modifier
@@ -349,7 +451,7 @@ fun BrandProductsScreen(
                                     fontSize = 12.sp,
                                     lineHeight = 15.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) QuickRed else Color(0xFF1F2937)
+                                    color = if (selected) QuickRed else unselectedText
                                 )
                             }
                         }
@@ -369,55 +471,214 @@ fun BrandProductsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "${products.size} Items",
+                    text = "${displayedProducts.size} Items",
                     style = MaterialTheme.typography.titleSmall,
-                    color = QuickMuted
+                    color = QuickMuted,
+                    maxLines = 1
                 )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ProductViewModeToggleButton(
-                        currentMode = activeViewMode,
-                        onModeChange = { next -> viewModeName = next.name },
-                        boxHeight = 34.dp,
-                        tag = "brand_products_view_mode_toggle"
-                    )
+                    if (availableFilterBrands.size > 1) {
+                        item(key = "bp_ctrl_brand") {
+                        Box {
+                            val isBrandActive = effectiveFilterBrand != null
+                            Surface(
+                                onClick = { showBrandMenu = true },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isBrandActive) QuickGreenContainer else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (isBrandActive) QuickGreen else MaterialTheme.colorScheme.outline
+                                ),
+                                modifier = Modifier
+                                    .widthIn(max = 120.dp)
+                                    .testTag("brand_products_brand_filter")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = effectiveFilterBrand ?: "Brand",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (isBrandActive) QuickGreen else MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = if (isBrandActive) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = "Filter by Brand",
+                                        tint = if (isBrandActive) QuickGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showBrandMenu,
+                                onDismissRequest = { showBrandMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "All Brands",
+                                            fontWeight = if (effectiveFilterBrand == null) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (effectiveFilterBrand == null) QuickGreen else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    onClick = {
+                                        selectedFilterBrand = null
+                                        showBrandMenu = false
+                                    }
+                                )
+                                availableFilterBrands.forEach { brandLabel ->
+                                    val isCur = brandLabel == effectiveFilterBrand
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = brandLabel,
+                                                fontWeight = if (isCur) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isCur) QuickGreen else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        trailingIcon = if (isCur) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = QuickGreen,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        } else null,
+                                        onClick = {
+                                            selectedFilterBrand = brandLabel
+                                            showBrandMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        }
+                    }
 
-                    Surface(
-                        onClick = onOpenFilterSheet,
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.testTag("brand_products_filter")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    item(key = "bp_ctrl_sort") {
+                        Box {
+                            val isSortActive = sortMode != BrandProductsSortMode.RELEVANCE
+                            Surface(
+                                onClick = { showSortMenu = true },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSortActive) QuickGreenContainer else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (isSortActive) QuickGreen else MaterialTheme.colorScheme.outline
+                                ),
+                                modifier = Modifier.testTag("brand_products_sort_filter")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = if (isSortActive) sortMode.label.substringAfter(": ") else "Sort",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (isSortActive) QuickGreen else MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = if (isSortActive) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = "Sort products",
+                                        tint = if (isSortActive) QuickGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showSortMenu,
+                                onDismissRequest = { showSortMenu = false }
+                            ) {
+                                BrandProductsSortMode.entries.forEach { mode ->
+                                    val isCur = mode == sortMode
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = mode.label,
+                                                fontWeight = if (isCur) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isCur) QuickGreen else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        trailingIcon = if (isCur) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = QuickGreen,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        } else null,
+                                        onClick = {
+                                            sortModeName = mode.name
+                                            showSortMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "bp_ctrl_view") {
+                        ProductViewModeToggleButton(
+                            currentMode = activeViewMode,
+                            onModeChange = { next -> viewModeName = next.name },
+                            boxHeight = 34.dp,
+                            tag = "brand_products_view_mode_toggle"
+                        )
+                    }
+
+                    item(key = "bp_ctrl_filter") {
+                        Surface(
+                            onClick = onOpenFilterSheet,
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.testTag("brand_products_filter")
                         ) {
-                            BadgedBox(
-                                badge = {
-                                    if (filterState.activeFilterCount > 0) {
-                                        Badge(containerColor = QuickGreen, contentColor = Color.White) {
-                                            Text("${filterState.activeFilterCount}")
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BadgedBox(
+                                    badge = {
+                                        if (filterState.activeFilterCount > 0) {
+                                            Badge(containerColor = QuickGreen, contentColor = Color.White) {
+                                                Text("${filterState.activeFilterCount}")
+                                            }
                                         }
                                     }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Tune,
+                                        contentDescription = "Filter",
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = "Filter",
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Filter", style = MaterialTheme.typography.labelLarge)
                             }
-                            Spacer(Modifier.width(6.dp))
-                            Text("Filter", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -434,7 +695,7 @@ fun BrandProductsScreen(
             Color(0xFFF6FAF3)
         }
 
-        if (products.isEmpty()) {
+        if (displayedProducts.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -482,7 +743,7 @@ fun BrandProductsScreen(
                     horizontalArrangement = Arrangement.spacedBy(if (activeViewMode == ProductViewMode.TRIPLE) 8.dp else 10.dp),
                     verticalArrangement = Arrangement.spacedBy(if (activeViewMode == ProductViewMode.SINGLE) 10.dp else 14.dp)
                 ) {
-                    items(products, key = { it.id }) { product ->
+                    items(displayedProducts, key = { it.id }) { product ->
                         val productBrand = brands.firstOrNull { it.id == product.brandId }
                         when (activeViewMode) {
                             ProductViewMode.SINGLE -> ProductSingleRowCard(

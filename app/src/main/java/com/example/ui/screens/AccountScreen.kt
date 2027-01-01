@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BusinessCenter
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DarkMode
@@ -55,9 +56,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.content.Context
 import com.example.model.OrderRecord
 import com.example.model.Product
 import com.example.model.SavedAddress
@@ -97,13 +102,17 @@ fun AccountScreen(
     onToggleDarkTheme: (Boolean) -> Unit = {},
     totalProductCount: Int = 0,
     activeTicketCount: Int = 0,
-    onOpenConcierge: () -> Unit = {}
+    onOpenConcierge: () -> Unit = {},
+    showMyBusinessOption: Boolean = false,
+    onOpenMyBusiness: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showAddMoneyDialog by remember { mutableStateOf(false) }
     var showSavedPaymentsDialog by remember { mutableStateOf(false) }
     var showSavedItemsDialog by remember { mutableStateOf(false) }
+    var showMyBusinessDialog by remember { mutableStateOf(false) }
     var editingAddress by remember { mutableStateOf<SavedAddress?>(null) }
     var showNewAddressDialog by remember { mutableStateOf(false) }
 
@@ -208,6 +217,71 @@ fun AccountScreen(
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                         Spacer(Modifier.width(4.dp))
                         Text("Add Money", color = Color.White)
+                    }
+                }
+            }
+        }
+
+        // My Business (shown strictly inside the metl b2b segment Account panel)
+        if (showMyBusinessOption) {
+            item(key = "b2b_my_business_item") {
+                val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val b2bBlue = if (isDarkSurface) lerp(Color(0xFF1D4ED8), Color.White, 0.4f) else Color(0xFF1D4ED8)
+                Surface(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (onOpenMyBusiness != null) {
+                            onOpenMyBusiness()
+                        } else {
+                            showMyBusinessDialog = true
+                        }
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, b2bBlue.copy(alpha = if (isDarkSurface) 0.45f else 0.28f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("b2b_account_my_business_item")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = b2bBlue.copy(alpha = if (isDarkSurface) 0.22f else 0.12f),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.BusinessCenter,
+                                    contentDescription = "My Business",
+                                    tint = b2bBlue,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "My Business",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Sales, invoices, parties, cash & GST ledger",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = "Open My Business",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -624,6 +698,92 @@ fun AccountScreen(
                 onSaveAddress(addr)
                 showNewAddressDialog = false
                 editingAddress = null
+            }
+        )
+    }
+
+    if (showMyBusinessOption && showMyBusinessDialog) {
+        val prefs = remember(context) {
+            context.getSharedPreferences("metl_b2b_business_profile", Context.MODE_PRIVATE)
+        }
+        var businessName by remember {
+            mutableStateOf(prefs.getString("business_name", "").orEmpty())
+        }
+        var gstin by remember {
+            mutableStateOf(prefs.getString("gstin", "").orEmpty())
+        }
+        val primaryAddress = remember(addresses) {
+            addresses.firstOrNull { it.isDefault } ?: addresses.firstOrNull()
+        }
+        AlertDialog(
+            onDismissRequest = { showMyBusinessDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.BusinessCenter,
+                    contentDescription = "My Business",
+                    tint = Color(0xFF1D4ED8)
+                )
+            },
+            title = { Text("My Business", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = businessName,
+                        onValueChange = { businessName = it },
+                        label = { Text("Business / Shop Name") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("b2b_business_name_input")
+                    )
+                    OutlinedTextField(
+                        value = gstin,
+                        onValueChange = { gstin = it.uppercase() },
+                        label = { Text("GSTIN (Optional)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("b2b_business_gstin_input")
+                    )
+                    HorizontalDivider()
+                    Text(
+                        text = "Owner: ${userProfile.name}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Phone: +91 ${userProfile.phone.ifEmpty { "9876543210" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (primaryAddress != null) {
+                        Text(
+                            text = "Address: ${primaryAddress.streetArea.ifBlank { primaryAddress.houseFlat }}, ${primaryAddress.city}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMyBusinessDialog = false }) {
+                    Text("Close")
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        prefs.edit()
+                            .putString("business_name", businessName.trim())
+                            .putString("gstin", gstin.trim())
+                            .apply()
+                        showMyBusinessDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8)),
+                    modifier = Modifier.testTag("b2b_business_save_button")
+                ) {
+                    Text("Save", color = Color.White)
+                }
             }
         )
     }

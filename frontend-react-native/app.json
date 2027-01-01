@@ -1,15 +1,41 @@
 {
   "expo": {
-    "name": "QuickKart",
-    "slug": "quickkart-mobile",
+    "name": "Metl quick",
+    "slug": "metl-quick",
+    "scheme": "metlquick",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
     "android": {
-      "package": "com.quickkart.mobile"
+      "package": "com.aistudio.applet.qtfvsa",
+      "versionCode": 1,
+      "permissions": [
+        "INTERNET",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "RECORD_AUDIO",
+        "CAMERA"
+      ]
     },
     "ios": {
-      "bundleIdentifier": "com.quickkart.mobile"
+      "bundleIdentifier": "com.metlquick.app",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Metl quick uses your camera to scan product barcodes, QR codes, and handwritten shopping lists.",
+        "NSMicrophoneUsageDescription": "Metl quick uses your microphone for voice-powered grocery and product search.",
+        "NSLocationWhenInUseUsageDescription": "Metl quick uses your location to detect your delivery address and show nearby availability.",
+        "NSPhotoLibraryUsageDescription": "Metl quick lets you choose a photo of a QR code or shopping list from your library.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "Metl quick",
+      "shortName": "Metl quick",
+      "description": "Quick-commerce groceries, daily essentials, and B2B wholesale ordering."
     }
   }
 }
